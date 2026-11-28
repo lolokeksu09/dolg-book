@@ -1,11 +1,6 @@
 name: Persistent UI Automator pilot
 on:
-  pull_request:
-    paths:
-      - 'tools/ci-ui-probe/**'
-      - 'scripts/ci-ui-probe*'
-      - 'scripts/android-native-smoke.sh'
-      - '.github/workflows/ui-automator-api-pilot.yml'
+  # Manual comparison only; normal PR coverage now belongs to Native Smoke.
   workflow_dispatch:
 
 permissions:

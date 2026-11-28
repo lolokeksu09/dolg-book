@@ -58,3 +58,11 @@ The separate, debug-only test project `tools/ci-ui-probe` keeps an AndroidX UI A
 Acceptance: validate both build paths, all 88 app instrumentation tests, native analytics/onboarding completion, pilot completion and positive dump count, exact-SHA evidence, screenshots and negative transport/root tests. Compare total job duration including helper build/install/start and the per-dump/total UI timings on comparable cold/warm runs. AndroidX may still wait for idle and its hierarchy format may differ: no adoption or claim of speedup before real CI confirms compatibility and benefit. No new release or signing change.
 
 API: https://developer.android.com/reference/androidx/test/uiautomator/UiDevice
+
+## API backend promotion
+
+Two independent paired runs demonstrated benefit. First pair (PR #48, `b2812bd`): ordinary job 1076s, API job 598s including helper build; UI 751/226s, XML 621339/88370ms, 309/309 dumps. Second pair (`d7ac865`, synchronized with JNI/analytics #46/#49): runs [CLI](https://github.com/lolokeksu09/dolg-book/actions/runs/46187790719) and [API](https://github.com/lolokeksu09/dolg-book/actions/runs/46187790682), 88/88 app tests, UI 782/238s, XML 644379/95104ms, 309/310 fresh dumps (bounded polling difference), smoke command 976/404s. Both PRs merged, main `2767f4c`.
+
+Promotion preserves the Native Android emulator smoke workflow and required `emulator` job. Default PR and manual backend is API, manual `backend=cli` is the diagnostic/rollback option. Helper inputs trigger Native Smoke; Python negative tests and helper build run before API use. Pilot workflow becomes manual-only, not a second automatic emulator job. Signed candidate script defaults remain unchanged; no automatic API-to-CLI fallback on failure. Existing screenshots retained, helper instrumentation evidence added.
+
+Default-branch seed also triggers on Native Smoke workflow changes so the first promotion merge can populate caches on main even if earlier merge events did not start a seed. Verify actual main seed, then a different PR with matching fingerprint before claiming cross-PR cache reuse. Verify promotion on its own PR revision: helper negative tests, 88 app tests, analytics/onboarding and API markers, request counts and artifacts. No release version or production changes.
