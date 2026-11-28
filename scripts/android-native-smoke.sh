@@ -7,12 +7,14 @@ if [[ -n "${RASCHET_SIGNED_APK:-}" ]]; then
   test -s "$APK"
   adb install "$APK"
 else
-  gradle -p android assembleDebug --no-daemon
   APK=android/app/build/outputs/apk/debug/app-debug.apk
   PACKAGE=dev.ventry.raschet.nativev031
-  adb install -r "$APK"
+  # connectedDebugAndroidTest builds and installs both APKs; no redundant assemble/install.
   # Instrumentation tests run only with the isolated debug package.
+  instrumentation_start=$(date +%s)
   bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon
+  printf 'RASCHET_INSTRUMENTATION_SECONDS=%s\n' "$(($(date +%s)-instrumentation_start))"
+  test -s "$APK"
   # Expose capacity benchmark measurements in CI before clearing logcat.
   adb logcat -d -s RaschetBenchmark:I '*:S' | tee android/build/raschet-benchmark.txt
   adb install -r "$APK"
@@ -20,11 +22,19 @@ fi
 adb logcat -c
 # Preserve the failing UI and runtime evidence even when an early assertion fails.
 trap 'rc=$?; if [[ "$rc" -ne 0 ]]; then echo "Smoke failed at line ${LINENO} (exit $rc)" >&2; adb exec-out screencap -p > android/build/native-failure.png || true; adb logcat -d -s AndroidRuntime:E ActivityManager:W > android/build/android-runtime-errors.txt || true; fi' EXIT
+ui_start=$(date +%s)
+ui_dump_count=0
+ui_dump_ms=0
 adb shell am start -W -n "$PACKAGE/dev.ventry.raschet.SplashActivity"
 
 dump_ui() {
-  adb shell uiautomator dump /sdcard/raschet-ui.xml >/dev/null
-  adb exec-out cat /sdcard/raschet-ui.xml > android/build/native-ui.xml
+  local start
+  start=$(date +%s%3N)
+  # One remote command; remove the previous dump so stale UI can never pass an assertion.
+  adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml
+  grep -Fq '</hierarchy>' android/build/native-ui.xml
+  ui_dump_count=$((ui_dump_count+1))
+  ui_dump_ms=$((ui_dump_ms+$(date +%s%3N)-start))
 }
 find_text() {
   local target="$1" match_mode="${2:-exact}" action="${3:-tap}" coords attempt
@@ -832,4 +842,5 @@ grep -Fq 'Выберите клиента' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-tablet-clients.png
 adb shell wm size reset
 adb shell wm density reset
+printf 'RASCHET_UI_SECONDS=%s UI_DUMP_COUNT=%s UI_DUMP_MS=%s\n' "$(($(date +%s)-ui_start))" "$ui_dump_count" "$ui_dump_ms"
 echo 'NATIVE_ONBOARDING_SMOKE_PASS'

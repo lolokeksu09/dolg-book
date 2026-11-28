@@ -29,3 +29,22 @@ The native emulator action itself took 1209 seconds, including the test script; 
 4. Only after pilot success, evaluate further duplicate build removal and shared adoption in other Ventry Android repositories.
 
 Reference: https://github.com/ReactiveCircus/android-emulator-runner#usage
+
+## Verified pilot results (PR #45)
+
+Exact PR head `b0ff561d30fab1ba6c126579e6a887748dd14cf6`, merged as `95ddac79ef4fe4b099da1cffaf3996d17cf2a825`. Five applicable workflows and seven required jobs succeeded (owner-only staging APK skipped as designed). Candidate workflow did not apply to the CI-only diff.
+
+| Job | Baseline seconds | Pilot attempt 1 | Pilot attempt 2 (AVD hit) | Run |
+|---|---:|---:|---:|---:|
+| Native smoke | 1225 | 1071 | 1157 | 46175069955 |
+| Rust JNI preview | 368 | 418 | 278 | 46175069944 |
+| Licensed staging | 503 | 487 | 387 | 46175069949 |
+
+All three attempt-2 logs confirmed the exact AVD cache key restored and default_boot snapshot loaded (1361/1758/1731 ms respectively). All affected tests passed. This is snapshot load time, not total emulator preparation time. Summed job duration fell from 2096 s to 1822 s (13.1%); jobs run independently, so this is not pipeline wall time. One warm sample per job is not enough for a statistically stable estimate.
+
+## Follow-up: trusted default-branch cache and smoke hot path
+
+- Seed pristine AVD caches from main for the existing Ubuntu 24.04 and ubuntu-latest runner variants, on relevant merges and twice weekly (plus manual dispatch). PR validation seeds only the PR cache namespace. No app, credentials or build artifact in the seed; reuse requires the exact runner/emulator/system-image fingerprint. Runner changes may still cause cache misses; retain cold fallback.
+- Native smoke: connectedDebugAndroidTest already assembles and installs both debug APKs. Remove only the preceding duplicate standalone assemble/install. Retain all instrumentation tests, Maven 429 retry policy, benchmark log extraction, post-instrumentation reinstall, signed-APK path and all UI assertions. Validate APK presence after Gradle. Signed candidate and staging workflows remain separate.
+- Consolidate UI hierarchy retrieval into one adb shell invocation; delete previous test-only hierarchy before dumping and require the complete XML closing element. Record instrumentation wall time, total UI phase, dump count and cumulative dump time. No sleeps, scroll attempts, business scenarios or assertions removed. Repeated warm-run log on #45: 88 instrumentation tests, roughly 4m14s from first Gradle build to end of instrumentation, then roughly 13m15s of UI work.
+- Verify cold/warm seed runs on both runner types, then a different PR restoring a matching default-branch cache. For smoke, compare same workload and confirm all instrumentation tests, onboarding/analytics completion markers, screenshots and unchanged variant checks. Do not claim cross-PR cache hits or further speedup until observed. Rollback by reverting the CI-only patch; no release version change.

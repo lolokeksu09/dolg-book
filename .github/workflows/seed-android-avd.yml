@@ -1,0 +1,46 @@
+name: Seed trusted Android AVD cache
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/seed-android-avd.yml'
+      - '.github/actions/clean-avd/**'
+      - 'scripts/ci-clean-avd.sh'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seed-android-avd.yml'
+      - '.github/actions/clean-avd/**'
+      - 'scripts/ci-clean-avd.sh'
+  schedule:
+    - cron: '23 3 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avd-seed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seed:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Seed and verify pristine AVD (no APK)
+        uses: ./.github/actions/clean-avd
+        with:
+          script: 'true'
