@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p android/build
+if [[ "${RASCHET_UI_PROBE:-0}" == 1 && -n "${RASCHET_SIGNED_APK:-}" ]]; then
+  echo 'UI API pilot is debug-only' >&2
+  exit 1
+fi
 if [[ -n "${RASCHET_SIGNED_APK:-}" ]]; then
   APK="$RASCHET_SIGNED_APK"
   PACKAGE=dev.ventry.raschet
@@ -21,7 +25,11 @@ else
 fi
 adb logcat -c
 # Preserve the failing UI and runtime evidence even when an early assertion fails.
-trap 'rc=$?; if [[ "$rc" -ne 0 ]]; then echo "Smoke failed at line ${LINENO} (exit $rc)" >&2; adb exec-out screencap -p > android/build/native-failure.png || true; adb logcat -d -s AndroidRuntime:E ActivityManager:W > android/build/android-runtime-errors.txt || true; fi' EXIT
+trap 'rc=$?; if [[ "$rc" -ne 0 ]]; then echo "Smoke failed at line ${LINENO} (exit $rc)" >&2; adb exec-out screencap -p > android/build/native-failure.png || true; adb logcat -d -s AndroidRuntime:E ActivityManager:W > android/build/android-runtime-errors.txt || true; fi; if declare -F stop_ui_probe >/dev/null; then stop_ui_probe || { if [[ "$rc" -eq 0 ]]; then rc=1; fi; }; fi; exit "$rc"' EXIT
+if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
+  source scripts/ci-ui-probe.sh
+  start_ui_probe
+fi
 ui_start=$(date +%s)
 ui_dump_count=0
 ui_dump_ms=0
@@ -31,7 +39,11 @@ dump_ui() {
   local start
   start=$(date +%s%3N)
   # One remote command; remove the previous dump so stale UI can never pass an assertion.
-  adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml
+  if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
+    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml
+  else
+    adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml
+  fi
   grep -Fq '</hierarchy>' android/build/native-ui.xml
   ui_dump_count=$((ui_dump_count+1))
   ui_dump_ms=$((ui_dump_ms+$(date +%s%3N)-start))
@@ -843,4 +855,8 @@ adb exec-out screencap -p > android/build/native-tablet-clients.png
 adb shell wm size reset
 adb shell wm density reset
 printf 'RASCHET_UI_SECONDS=%s UI_DUMP_COUNT=%s UI_DUMP_MS=%s\n' "$(($(date +%s)-ui_start))" "$ui_dump_count" "$ui_dump_ms"
+if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
+  stop_ui_probe
+  echo 'RASCHET_UI_API_SMOKE_PASS'
+fi
 echo 'NATIVE_ONBOARDING_SMOKE_PASS'
