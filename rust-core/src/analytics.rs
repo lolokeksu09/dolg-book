@@ -227,13 +227,44 @@ mod tests {
     #[test]
     fn cancellation_cutoff_and_sparse_days() {
         let rows = [
-            Row { id: 1, owner: 0, kind: 1, amount: 35000, reversed: 0, day: 1 },
-            Row { id: 2, owner: 0, kind: 2, amount: 10000, reversed: 0, day: 2 },
-            Row { id: 3, owner: 0, kind: 3, amount: 10000, reversed: 2, day: 4 },
+            Row {
+                id: 1,
+                owner: 0,
+                kind: 1,
+                amount: 35000,
+                reversed: 0,
+                day: 1,
+            },
+            Row {
+                id: 2,
+                owner: 0,
+                kind: 2,
+                amount: 10000,
+                reversed: 0,
+                day: 2,
+            },
+            Row {
+                id: 3,
+                owner: 0,
+                kind: 3,
+                amount: 10000,
+                reversed: 2,
+                day: 4,
+            },
         ];
         let result = calculate(&rows, 1, 1, 3, Some(0)).unwrap();
-        assert_eq!(&result[..HEADER], &[0,25000,35000,10000,0,0,1,1,0,0,35000,10000,1,1,35000,2,2]);
-        assert_eq!(&result[HEADER..HEADER+CUSTOMER], &[0,25000,35000,10000,0,0,1,1,0,0,35000,10000,1,1,35000,1,1,2]);
+        assert_eq!(
+            &result[..HEADER],
+            &[
+                0, 25000, 35000, 10000, 0, 0, 1, 1, 0, 0, 35000, 10000, 1, 1, 35000, 2, 2
+            ]
+        );
+        assert_eq!(
+            &result[HEADER..HEADER + CUSTOMER],
+            &[
+                0, 25000, 35000, 10000, 0, 0, 1, 1, 0, 0, 35000, 10000, 1, 1, 35000, 1, 1, 2
+            ]
+        );
         assert_eq!(calculate(&rows, 1, 1, 4, None).unwrap()[1], 35000);
         let empty = calculate(&[], 0, -100000, 100000, None).unwrap();
         assert_eq!(empty.len(), HEADER);
