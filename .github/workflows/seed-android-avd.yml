@@ -11,6 +11,7 @@ on:
       - '.github/workflows/seed-android-avd.yml'
       - '.github/actions/clean-avd/**'
       - 'scripts/ci-clean-avd.sh'
+      - '.github/workflows/android-native-smoke.yml'
   schedule:
     - cron: '23 3 * * 1,4'
   workflow_dispatch:

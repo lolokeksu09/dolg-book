@@ -8,7 +8,16 @@ on:
       - '.github/workflows/android-native-smoke.yml'
       - '.github/actions/clean-avd/**'
       - 'scripts/ci-clean-avd.sh'
+      - 'tools/ci-ui-probe/**'
+      - 'scripts/ci-ui-probe*'
+      - 'scripts/test-ci-ui-probe-client.py'
   workflow_dispatch:
+    inputs:
+      backend:
+        description: UI hierarchy backend (CLI for diagnosis only)
+        type: choice
+        options: [api, cli]
+        default: api
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -25,6 +34,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Enable KVM for x86_64 Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -39,9 +50,17 @@ jobs:
           gradle-version: '8.11.1'
           # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
           cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Build and verify test-only UI probe
+        if: github.event_name != 'workflow_dispatch' || inputs.backend != 'cli'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          bash -n scripts/ci-ui-probe.sh
+          bash -n scripts/android-native-smoke.sh
+          python3 scripts/test-ci-ui-probe-client.py -v
+          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
       - uses: ./.github/actions/clean-avd
         with:
-          script: bash scripts/android-native-smoke.sh
+          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4
@@ -76,6 +95,9 @@ jobs:
             android/build/native-failure.png
             android/build/raschet-benchmark.txt
             android/build/native-ui.xml
+            android/build/ui-probe-instrumentation.txt
+            android/build/native-clients-filtered.png
+            android/build/native-launcher-anr.xml
             android/build/android-runtime-errors.txt
           if-no-files-found: warn
           retention-days: 14
