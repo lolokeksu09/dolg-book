@@ -250,7 +250,16 @@ test('launcher has adaptive and themed icon resources without changing the Ventr
   const mono=read(res+'drawable/ic_book_monochrome.xml');
   assert.ok(foreground.includes('android:viewportWidth="108"'));
   assert.ok(foreground.includes('android:fillType="evenOdd"'));
-  assert.equal(foreground.replace('#48CF99','#FFFFFF'),mono);
+  const paths=xml=>Array.from(xml.matchAll(/android:pathData="([^"]+)"/g),match=>match[1]);
+  assert.equal(paths(foreground).length,4);
+  assert.deepEqual(paths(foreground),paths(mono));
+  assert.equal((foreground.match(/<gradient /g)||[]).length,4);
+  assert.equal((mono.match(/android:fillColor="#FFFFFF"/g)||[]).length,4);
+  assert.doesNotMatch(mono,/<gradient|<aapt:attr/);
+  assert.ok(read(res+'drawable/ic_book_background.xml').includes('android:color="#000000"'));
+  const splash=read(res+'drawable/ic_book.xml');
+  assert.equal(splash,read(res+'mipmap-anydpi/ic_launcher.xml'));
+  assert.deepEqual(paths(splash).slice(1),paths(foreground));
   assert.ok(read(res+'drawable/ic_ventry.xml').includes('Faithful Android vector'));
 });
 
