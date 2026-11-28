@@ -1,4 +1,5 @@
 //! Bounded primitive-array JNI transport. No strings, names or phone numbers cross JNI.
+use raschet_ledger::analytics;
 use raschet_ledger::collections::{CollectionRecord, analyze};
 use raschet_ledger::historical::{DatedRecord, maximum};
 use raschet_ledger::projection::{LedgerRecord, project};
@@ -67,6 +68,29 @@ fn compute(
     }
     if owners > input.len() / WIDTH {
         return Err(INVALID);
+    }
+    // Analytics uses numeric IDs directly, avoiding per-row String allocation.
+    if mode == 5 {
+        let focus = match c {
+            -1 => None,
+            value if value >= 0 && value < owners as i64 => Some(value as usize),
+            _ => return Err(INVALID),
+        };
+        let mut rows = Vec::with_capacity(input.len() / WIDTH);
+        for values in input.chunks_exact(WIDTH) {
+            if values[1] < 0 || values[1] >= owners as i64 {
+                return Err(INVALID);
+            }
+            rows.push(analytics::Row {
+                id: values[0],
+                owner: values[1] as usize,
+                kind: values[2],
+                amount: values[3],
+                reversed: values[5],
+                day: values[6],
+            });
+        }
+        return analytics::calculate(&rows, owners, a, b, focus).map_err(|_| CALCULATION);
     }
     let mut rows = Vec::with_capacity(input.len() / WIDTH);
     for values in input.chunks_exact(WIDTH) {
