@@ -91,14 +91,10 @@ class AnalyticsViewModel : ViewModel() {
                 earliest
             } else null
             val ranges = AnalyticsPeriods.resolve(selected.selection, source.today, firstDate)
-            check.run()
-            val statuses = NativeLedgerEngine.collections(entries, source.today)
-            check.run()
-            val current = AnalyticsProjection.build(entries, names.keys, ranges.range, source.today,
-                timeZone, selected.customerId, check, statuses)
-            val previous = ranges.previous?.let {
-                AnalyticsProjection.build(entries, names.keys, it, source.today, timeZone, selected.customerId, check, statuses)
-            }
+            val snapshots = NativeLedgerEngine.analytics(entries, names.keys, listOfNotNull(ranges.range, ranges.previous),
+                source.today, timeZone, selected.customerId, check)
+            val current = snapshots.first()
+            val previous = snapshots.getOrNull(1)
             val focus = current.customers.firstOrNull { it.id == selected.customerId }
             val series = if (selected.customerId == null) AnalyticsSeries.build(ranges.range, current.opening, current.daily)
                 else AnalyticsSeries.build(ranges.range, focus?.opening ?: 0L, current.focusedDaily)

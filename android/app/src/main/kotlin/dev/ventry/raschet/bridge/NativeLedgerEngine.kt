@@ -1,6 +1,7 @@
 package dev.ventry.raschet.bridge
 
 import dev.ventry.raschet.BuildConfig
+import dev.ventry.raschet.domain.AnalyticsProjection
 import dev.ventry.raschet.domain.CollectionProjection
 import dev.ventry.raschet.domain.DatedLedger
 import dev.ventry.raschet.domain.DatedLedgerRecord
@@ -19,13 +20,14 @@ object NativeLedgerEngine {
     private data class Batch(val values: LongArray, val owners: Map<String, Int>)
 
     private fun encode(rows: List<LedgerRecord>, due: (LedgerRecord) -> Long = { 0L },
-                       day: (LedgerRecord) -> Long = { 0L }): Batch {
+                       day: (LedgerRecord) -> Long = { 0L }, cancellationCheck: Runnable? = null): Batch {
         require(rows.size <= MAX_ROWS) { "Книга слишком большая." }
         val owners = LinkedHashMap<String, Int>()
         val ids = HashMap<String, Long>()
         fun id(value: String) = ids.getOrPut(value) { ids.size.toLong() + 1 }
         val data = LongArray(rows.size * WIDTH)
         rows.forEachIndexed { index, row ->
+            if (index % 256 == 0) cancellationCheck?.run()
             val start = index * WIDTH
             data[start] = id(row.entryId)
             data[start + 1] = owners.getOrPut(row.ownerId) { owners.size }.toLong()
@@ -106,6 +108,30 @@ object NativeLedgerEngine {
                 Math.toIntExact(native[start + 4]))
         }
         return verified(result, reference)
+    }
+
+    /** Current and comparison periods share one encoded, immutable input batch. */
+    @JvmStatic fun analytics(rows: List<DatedLedgerRecord>, customerIds: Collection<String>,
+                             ranges: List<AnalyticsProjection.Range>, today: LocalDate, zone: ZoneId,
+                             focusId: String?, cancellationCheck: Runnable?): List<AnalyticsProjection.Snapshot> {
+        cancellationCheck?.run()
+        val statuses = collections(rows, today)
+        cancellationCheck?.run()
+        val batch = if (BuildConfig.RUST_PREVIEW) encode(rows,
+            day = { DatedLedger.localDate((it as DatedLedgerRecord).recordedAt, zone).toEpochDay() },
+            cancellationCheck = cancellationCheck) else null
+        return ranges.map { range ->
+            val reference = AnalyticsProjection.build(rows, customerIds, range, today, zone, focusId,
+                cancellationCheck, statuses)
+            if (batch == null) reference else {
+                cancellationCheck?.run()
+                val native = calculate(NativeLedger.ANALYTICS, batch, range.from.toEpochDay(),
+                    range.to.toEpochDay(), (batch.owners[focusId] ?: -1).toLong(),
+                    NativeAnalytics.size(batch.owners.size, reference))
+                cancellationCheck?.run()
+                verified(NativeAnalytics.decode(native, batch.owners, customerIds, range, today, statuses), reference)
+            }
+        }
     }
 
     @JvmStatic fun report(rows: List<DatedLedgerRecord>, from: LocalDate, to: LocalDate, zone: ZoneId): ReportProjection.Report {
