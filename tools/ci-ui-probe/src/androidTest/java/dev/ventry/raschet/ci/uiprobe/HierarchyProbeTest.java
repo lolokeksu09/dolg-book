@@ -54,7 +54,7 @@ public final class HierarchyProbeTest {
                         reply(output, "PONG".getBytes(StandardCharsets.US_ASCII));
                     } else if (command == 'S') {
                         assertTrue("No fresh hierarchy requests were executed", dumps > 0);
-                        reply(output, "STOP".getBytes(StandardCharsets.US_ASCII));
+                        reply(output, ("STOP " + dumps).getBytes(StandardCharsets.US_ASCII));
                         break;
                     } else if (command == 'D') {
                         ByteArrayOutputStream xml = new ByteArrayOutputStream();
@@ -79,7 +79,6 @@ public final class HierarchyProbeTest {
                 }
             }
         }
-        System.out.println("RASCHET_UI_PROBE_PASS dumps=" + dumps);
     }
 
     private static void reply(DataOutputStream output, byte[] payload) throws Exception {

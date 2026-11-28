@@ -53,9 +53,14 @@ def main():
     if command == b"D":
         sys.stdout.buffer.write(active_hierarchy(payload))
     else:
-        expected = b"PONG" if command == b"P" else b"STOP"
-        if payload != expected:
-            raise RuntimeError("Unexpected UI probe acknowledgement")
+        if command == b"P":
+            if payload != b"PONG":
+                raise RuntimeError("Unexpected UI probe ping acknowledgement")
+        else:
+            prefix, count = payload.split(b" ", 1)
+            if prefix != b"STOP" or not count.isdigit() or int(count) <= 0:
+                raise RuntimeError("UI probe did not execute fresh hierarchy requests")
+            print(f"RASCHET_UI_PROBE_PASS dumps={int(count)}")
 
 
 if __name__ == "__main__":

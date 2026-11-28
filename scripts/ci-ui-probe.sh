@@ -42,7 +42,6 @@ stop_ui_probe() {
       rc=1
     fi
     wait "$UI_PROBE_PID" || rc=1
-    grep -Eq 'RASCHET_UI_PROBE_PASS dumps=[1-9][0-9]*' android/build/ui-probe-instrumentation.txt || rc=1
     grep -Fq 'OK (1 test)' android/build/ui-probe-instrumentation.txt || rc=1
     UI_PROBE_PID=
   fi
