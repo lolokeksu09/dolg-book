@@ -41,7 +41,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
-          python3 -m unittest discover -s scripts -p 'test-ci-ui-probe-client.py'
+          python3 scripts/test-ci-ui-probe-client.py -v
           gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
       - uses: ./.github/actions/clean-avd
         with:
