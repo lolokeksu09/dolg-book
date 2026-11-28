@@ -1,0 +1,61 @@
+name: Persistent UI Automator pilot
+on:
+  pull_request:
+    paths:
+      - 'tools/ci-ui-probe/**'
+      - 'scripts/ci-ui-probe*'
+      - 'scripts/android-native-smoke.sh'
+      - '.github/workflows/ui-automator-api-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-api-pilot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-api-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Build separate test-only probe
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          bash -n scripts/ci-ui-probe.sh
+          bash -n scripts/android-native-smoke.sh
+          python3 scripts/test-ci-ui-probe-client.py -v
+          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
+      - uses: ./.github/actions/clean-avd
+        with:
+          script: RASCHET_UI_PROBE=1 bash scripts/android-native-smoke.sh
+      - name: Upload pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raschet-ui-api-pilot
+          path: |
+            android/build/native-*.png
+            android/build/native-ui.xml
+            android/build/ui-probe-instrumentation.txt
+            android/build/android-runtime-errors.txt
+            android/build/raschet-benchmark.txt
+          if-no-files-found: warn
+          retention-days: 14
