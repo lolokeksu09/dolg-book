@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced only by the experimental debug smoke path on a disposable emulator.
+# Sourced by the debug smoke API backend on a disposable CI emulator.
 start_ui_probe() {
   local dir=tools/ci-ui-probe/build/outputs/apk socket_name attempt
   test -s "$dir/debug/ci-ui-probe-debug.apk"
