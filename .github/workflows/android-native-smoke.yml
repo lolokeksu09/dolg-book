@@ -11,12 +11,14 @@ on:
       - 'tools/ci-ui-probe/**'
       - 'scripts/ci-ui-probe*'
       - 'scripts/test-ci-ui-probe-client.py'
+      - 'scripts/ci-ui-wait.sh'
+      - 'scripts/test-ci-ui-wait.sh'
   workflow_dispatch:
     inputs:
       backend:
         description: UI hierarchy backend (CLI for diagnosis only)
         type: choice
-        options: [api, cli]
+        options: [api, api-fixed, cli]
         default: api
 
 concurrency:
@@ -57,10 +59,11 @@ jobs:
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
           python3 scripts/test-ci-ui-probe-client.py -v
+          bash scripts/test-ci-ui-wait.sh
           gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
       - uses: ./.github/actions/clean-avd
         with:
-          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} bash scripts/android-native-smoke.sh
+          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4

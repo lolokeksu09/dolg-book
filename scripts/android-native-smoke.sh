@@ -40,14 +40,16 @@ dump_ui() {
   start=$(date +%s%3N)
   # One remote command; remove the previous dump so stale UI can never pass an assertion.
   if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
-    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml
+    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml || return 1
   else
-    adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml
+    adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml || return 1
   fi
-  grep -Fq '</hierarchy>' android/build/native-ui.xml
+  grep -Fq '</hierarchy>' android/build/native-ui.xml || return 1
   ui_dump_count=$((ui_dump_count+1))
   ui_dump_ms=$((ui_dump_ms+$(date +%s%3N)-start))
 }
+# Adaptive waits are debug API-only; CLI and signed smoke retain the original delay/dump.
+source scripts/ci-ui-wait.sh
 find_text() {
   local target="$1" match_mode="${2:-exact}" action="${3:-tap}" coords attempt
   # Off-screen practice actions require scrolling on compact displays.
@@ -100,28 +102,23 @@ grep -Fq 'ПЕРВЫЙ ПРОДУКТ VENTRY' android/build/native-ui.xml
 grep -Fq 'Долговая книга для небольшого магазина' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-ventry.png
 tap_text 'Посмотреть возможности'
-sleep 0.35
-dump_ui
+wait_ui_text 0.35 'Скрыть возможности'
 grep -Fq 'Скрыть возможности' android/build/native-ui.xml
 grep -Fq 'Принимайте оплаты и проверяйте остаток' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-ventry-expanded.png
 tap_text 'Как это работает'
-sleep 0.5
-dump_ui
+wait_ui_text 0.5 'Записывайте долги быстро'
 grep -Fq 'Записывайте долги быстро' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-1.png
 tap_text 'Добавить пример клиента'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Клиент добавлен · остаток 0 ₽'
 grep -Fq 'Клиент добавлен · остаток 0 ₽' android/build/native-ui.xml
 tap_text 'Записать долг · 1 200 ₽'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Долг: 1 200 ₽'
 grep -Fq 'Долг: 1 200 ₽' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-1-practice.png
 tap_text 'Далее'
-sleep 1
-dump_ui
+wait_ui_text 1 'Принимайте оплаты без путаницы'
 grep -Fq 'Принимайте оплаты без путаницы' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-2.png
 tap_text 'Внести 400 ₽'
@@ -129,13 +126,11 @@ sleep 0.4
 dump_ui
 grep -Fq '800 ₽' android/build/native-ui.xml
 tap_text 'Погасить полностью'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Долг погашен.'
 grep -Fq 'Долг погашен.' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-2-practice.png
 tap_text 'Далее'
-sleep 1
-dump_ui
+wait_ui_text 1 'Ваша книга всегда под рукой'
 grep -Fq 'Ваша книга всегда под рукой' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-intro-3.png
 tap_text 'Показать состав JSON'
@@ -280,8 +275,7 @@ grep -Fq 'История клиента' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-client-compact.png
 # Open each debt/payment record and verify its actual remaining/current balance.
 tap_text 'Запись · 1 200,00 ₽'
-sleep 0.3
-dump_ui
+wait_ui_text 0.3 'Осталось по записи: 800,00 ₽'
 grep -Fq 'Осталось по записи: 800,00 ₽' android/build/native-ui.xml
 grep -Fq 'Текущий долг клиента: 800,00 ₽' android/build/native-ui.xml
 tap_text 'Закрыть'
@@ -292,8 +286,7 @@ sleep 0.3
 tap_text 'Исправить эту запись'
 sleep 0.3
 replace_form_input 0 300
-sleep 0.3
-dump_ui
+wait_ui_text 0.3 'Остаток после исправления: 900,00 ₽'
 grep -Fq 'Остаток после исправления: 900,00 ₽' android/build/native-ui.xml
 tap_text 'Закрыть'
 sleep 0.3
@@ -301,8 +294,7 @@ sleep 0.3
 tap_text 'Запись · 400,00 ₽'
 sleep 0.3
 tap_text 'Отменить эту запись'
-sleep 0.3
-dump_ui
+wait_ui_text 0.3 'Остаток после отмены: 1 200,00 ₽'
 grep -Fq 'Остаток после отмены: 1 200,00 ₽' android/build/native-ui.xml
 tap_text 'Закрыть'
 sleep 0.3
@@ -358,8 +350,7 @@ sleep 0.3
 tap_text 'Создать защищённую точку'
 sleep 0.6
 tap_text 'Восстановить защищённую точку'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Восстановить точку?'
 grep -Fq 'Восстановить точку?' android/build/native-ui.xml
 tap_text 'Закрыть'
 sleep 0.2
@@ -382,8 +373,7 @@ fi
 grep -Fq 'Общая задолженность' android/build/native-ui.xml
 grep -Fq '800,00' android/build/native-ui.xml
 tap_text 'Финансовый отчёт'
-sleep 0.5
-dump_ui
+wait_ui_text 0.5 'Остаток на конец'
 grep -Fq 'Остаток на конец' android/build/native-ui.xml
 grep -Fq '800,00' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-period-report.png
@@ -471,8 +461,7 @@ sleep 0.4
 tap_text 'Ещё действия'
 sleep 0.3
 tap_text 'Долг по товарам'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Черновик покупки восстановлен.'
 grep -Fq 'Черновик покупки восстановлен.' android/build/native-ui.xml
 grep -Fq 'QA-Apple' android/build/native-ui.xml
 grep -Fq 'Итого к записи: 150,00' android/build/native-ui.xml
@@ -500,8 +489,7 @@ dump_ui
 grep -Fq 'Сумма новой записи: 321,00' android/build/native-ui.xml
 grep -Fq 'Добавить телефон' android/build/native-ui.xml
 tap_text 'Добавить телефон'
-sleep 0.3
-dump_ui
+wait_ui_text 0.3 'Телефон (необязательно)'
 grep -Fq 'Телефон (необязательно)' android/build/native-ui.xml
 tap_text 'Скрыть телефон'
 sleep 0.2
@@ -590,8 +578,7 @@ sleep 0.3
 tap_text 'Книга'
 sleep 0.4
 tap_text 'Оплаты по датам'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Полученные оплаты'
 grep -Fq 'Полученные оплаты' android/build/native-ui.xml
 grep -Fq '400,00' android/build/native-ui.xml
 tap_text 'Принять оплату'
@@ -599,8 +586,7 @@ sleep 0.4
 tap_text 'Выбрать · DirectoryBuyer'
 sleep 0.4
 tap_text 'Весь остаток'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Остаток после записи: 0,00'
 grep -Fq 'Остаток после записи: 0,00' android/build/native-ui.xml
 tap_text 'Сохранить'
 sleep 0.5
@@ -615,8 +601,7 @@ sleep 0.4
 tap_text 'Новый долг · DirectoryBuyer'
 sleep 0.4
 tap_text 'Повторить сумму: 100,00 ₽'
-sleep 0.3
-dump_ui
+wait_ui_text 0.3 'Остаток после записи: 100,00'
 grep -Fq 'Остаток после записи: 100,00' android/build/native-ui.xml
 tap_text 'Закрыть'
 sleep 0.4
@@ -648,13 +633,11 @@ if grep -Fq 'QuickBuyer' android/build/native-ui.xml; then
   echo 'History search leaked another client'; exit 1
 fi
 tap_text 'Запись · 100,00 ₽'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Сведения об операции'
 grep -Fq 'Сведения об операции' android/build/native-ui.xml
 grep -Fq 'Исправить эту запись' android/build/native-ui.xml
 tap_text 'Все операции клиента'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Клиент: DirectoryBuyer'
 grep -Fq 'Клиент: DirectoryBuyer' android/build/native-ui.xml
 tap_text 'Книга'
 
@@ -669,23 +652,19 @@ tap_text 'Лимит задолженности'
 sleep 0.4
 fill_form_input 0 150
 tap_text 'Сохранить'
-sleep 0.5
-dump_ui
+wait_ui_text 0.5 'Доступно 50,00'
 grep -Fq 'Доступно 50,00' android/build/native-ui.xml
 tap_text '+ Долг'
 sleep 0.4
 tap_text 'Повторить сумму: 100,00 ₽'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'После записи превышение 50,00'
 grep -Fq 'После записи превышение 50,00' android/build/native-ui.xml
 tap_text 'Сохранить'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Превышен лимит задолженности'
 grep -Fq 'Превышен лимит задолженности' android/build/native-ui.xml
 tap_text 'Подтверждаю превышение лимита'
 tap_text 'Сохранить'
-sleep 0.5
-dump_ui
+wait_ui_text 0.5 'Превышение 50,00'
 grep -Fq 'Превышение 50,00' android/build/native-ui.xml
 tap_text 'Книга'
 
@@ -718,8 +697,7 @@ sleep 0.3
 
 # Collections workspace: plan a real contact without changing the debt.
 tap_text 'Возврат долгов'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'План работы с непогашенными долгами'
 grep -Fq 'План работы с непогашенными долгами' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-collections.png
 tap_text 'Имя или телефон'
@@ -791,8 +769,7 @@ fill_form_input 0 10
 tap_text 'Закрыть'
 sleep 0.4
 tap_text 'Оплата'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Незавершённый черновик восстановлен'
 grep -Fq 'Незавершённый черновик восстановлен' android/build/native-ui.xml
 grep -Fq 'Остаток после записи: 13,00' android/build/native-ui.xml
 tap_text 'Сохранить'
@@ -824,8 +801,7 @@ tap_text 'Вкладка Экспорт'
 sleep 0.4
 reveal_text 'Сохранить CSV'
 tap_text 'Сохранить CSV'
-sleep 0.4
-dump_ui
+wait_ui_text 0.4 'Экспорт данных клиента'
 grep -Fq 'Экспорт данных клиента' android/build/native-ui.xml
 tap_text 'Отмена'
 tap_text '← Статистика'
@@ -848,13 +824,13 @@ adb shell am force-stop "$PACKAGE"
 adb shell am start -W -n "$PACKAGE/dev.ventry.raschet.SplashActivity"
 sleep 3
 tap_text 'Клиенты'
-sleep 0.6
-dump_ui
+wait_ui_text 0.6 'Выберите клиента'
 grep -Fq 'Выберите клиента' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-tablet-clients.png
 adb shell wm size reset
 adb shell wm density reset
 printf 'RASCHET_UI_SECONDS=%s UI_DUMP_COUNT=%s UI_DUMP_MS=%s\n' "$(($(date +%s)-ui_start))" "$ui_dump_count" "$ui_dump_ms"
+printf 'RASCHET_UI_WAIT_COUNT=%s UI_WAIT_RETRIES=%s UI_WAIT_MS=%s\n' "$ui_wait_count" "$ui_wait_retries" "$ui_wait_ms"
 if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
   stop_ui_probe
   echo 'RASCHET_UI_API_SMOKE_PASS'
