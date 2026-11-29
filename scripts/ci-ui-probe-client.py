@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROOT_ATTEMPTS = 3
+NO_ACTIVE_ROOT = b"NO_ACTIVE_ROOT"
 
 
 class MissingActiveRoot(RuntimeError):
@@ -26,6 +27,8 @@ def read_exact(connection, size):
 
 
 def active_hierarchy(payload):
+    if payload == NO_ACTIVE_ROOT:
+        raise MissingActiveRoot("Android returned no active accessibility root")
     package, class_name, xml = payload.split(b"\n", 2)
     root = ET.fromstring(xml)
     if root.tag != "hierarchy":

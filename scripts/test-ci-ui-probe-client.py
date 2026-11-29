@@ -34,6 +34,27 @@ class ActiveHierarchyTest(unittest.TestCase):
         self.assertEqual(root[0].get("text"), "fresh")
         self.assertEqual(len(root), 1)
 
+    def test_server_null_root_recovers_on_fresh_request(self):
+        ready = b'pkg\nRoot\n<hierarchy><node package="pkg" class="Root" text="fresh"/></hierarchy>'
+        fetch = Mock(side_effect=[b"NO_ACTIVE_ROOT", ready])
+        with patch.object(client.time, "sleep"):
+            root = ET.fromstring(client.fresh_hierarchy(fetch))
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(root[0].get("text"), "fresh")
+
+    def test_server_null_root_exhaustion_fails(self):
+        fetch = Mock(return_value=b"NO_ACTIVE_ROOT")
+        with patch.object(client.time, "sleep"), self.assertRaises(client.MissingActiveRoot):
+            client.fresh_hierarchy(fetch)
+        self.assertEqual(fetch.call_count, client.MAX_ROOT_ATTEMPTS)
+
+    def test_invalid_status_is_not_retried(self):
+        fetch = Mock(return_value=b"NO_ACTIVE_ROOT_CORRUPT")
+        with patch.object(client.time, "sleep") as sleep, self.assertRaises(ValueError):
+            client.fresh_hierarchy(fetch)
+        self.assertEqual(fetch.call_count, 1)
+        sleep.assert_not_called()
+
     def test_persistent_missing_root_fails_at_bound(self):
         missing = b'pkg\nRoot\n<hierarchy><node package="other" class="Root"/></hierarchy>'
         fetch = Mock(return_value=missing)

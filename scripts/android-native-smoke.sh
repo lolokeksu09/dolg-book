@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p android/build
+phase="${RASCHET_CI_SMOKE_PHASE:-combined}"
+case "$phase" in
+  combined) ;;
+  instrumentation|ui)
+    if [[ "${GITHUB_ACTIONS:-}" != true || -n "${RASCHET_SIGNED_APK:-}" || ! "${RASCHET_CI_GRADLE_CACHE:-}" =~ ^[01]$ ]]; then
+      echo 'Split smoke phases require isolated debug GitHub CI' >&2
+      exit 1
+    fi
+    packages=$(adb shell pm list packages | tr -d '\r')
+    if grep -Eq '^package:dev\.ventry\.raschet($|\.)' <<< "$packages"; then
+      echo 'Split smoke requires a pristine emulator' >&2
+      exit 1
+    fi
+    ;;
+  *) echo 'Invalid CI smoke phase' >&2; exit 1 ;;
+esac
 if [[ "${RASCHET_UI_PROBE:-0}" == 1 && -n "${RASCHET_SIGNED_APK:-}" ]]; then
   echo 'UI API pilot is debug-only' >&2
   exit 1
@@ -13,24 +29,37 @@ if [[ -n "${RASCHET_SIGNED_APK:-}" ]]; then
 else
   APK=android/app/build/outputs/apk/debug/app-debug.apk
   PACKAGE=dev.ventry.raschet.nativev031
-  # connectedDebugAndroidTest builds and installs both APKs; no redundant assemble/install.
-  # Instrumentation tests run only with the isolated debug package.
-  instrumentation_start=$(date +%s)
-  if [[ -n "${RASCHET_CI_GRADLE_CACHE:-}" ]]; then
-    case "$RASCHET_CI_GRADLE_CACHE" in
-      1) cache_flag=--build-cache ;;
-      0) cache_flag=--no-build-cache ;;
-      *) echo 'Invalid debug CI Gradle cache mode' >&2; exit 1 ;;
-    esac
-    RASCHET_CI_REQUIRE_FRESH_TESTS=1 bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon "$cache_flag" --console=plain
+  if [[ "$phase" == ui ]]; then
+    # The independent UI job builds the same debug variant before emulator startup.
+    test -s "$APK"
+    sha256sum "$APK"
+    adb install "$APK"
+    echo 'RASCHET_SPLIT_UI_FRESH_INSTALL'
   else
-    bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon
+    # connectedDebugAndroidTest builds and installs both APKs; no redundant assemble/install.
+    # Instrumentation tests run only with the isolated debug package.
+    instrumentation_start=$(date +%s)
+    if [[ -n "${RASCHET_CI_GRADLE_CACHE:-}" ]]; then
+      case "$RASCHET_CI_GRADLE_CACHE" in
+        1) cache_flag=--build-cache ;;
+        0) cache_flag=--no-build-cache ;;
+        *) echo 'Invalid debug CI Gradle cache mode' >&2; exit 1 ;;
+      esac
+      RASCHET_CI_REQUIRE_FRESH_TESTS=1 bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon "$cache_flag" --console=plain
+    else
+      bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon
+    fi
+    printf 'RASCHET_INSTRUMENTATION_SECONDS=%s\n' "$(($(date +%s)-instrumentation_start))"
+    test -s "$APK"
+    # Expose capacity benchmark measurements in CI before clearing logcat.
+    adb logcat -d -s RaschetBenchmark:I '*:S' | tee android/build/raschet-benchmark.txt
+    if [[ "$phase" == instrumentation ]]; then
+      sha256sum "$APK"
+      echo 'RASCHET_SPLIT_INSTRUMENTATION_PASS'
+      exit 0
+    fi
+    adb install -r "$APK"
   fi
-  printf 'RASCHET_INSTRUMENTATION_SECONDS=%s\n' "$(($(date +%s)-instrumentation_start))"
-  test -s "$APK"
-  # Expose capacity benchmark measurements in CI before clearing logcat.
-  adb logcat -d -s RaschetBenchmark:I '*:S' | tee android/build/raschet-benchmark.txt
-  adb install -r "$APK"
 fi
 adb logcat -c
 # Preserve the failing UI and runtime evidence even when an early assertion fails.
@@ -848,3 +877,4 @@ if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
   echo 'RASCHET_UI_API_SMOKE_PASS'
 fi
 echo 'NATIVE_ONBOARDING_SMOKE_PASS'
+if [[ "$phase" == ui ]]; then echo 'RASCHET_SPLIT_UI_PASS'; fi
