@@ -49,7 +49,10 @@ dump_ui() {
   start=$(date +%s%3N)
   # One remote command; remove the previous dump so stale UI can never pass an assertion.
   if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
-    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml || return 1
+    if ! python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml; then
+      printf 'UI dump failed: call-site line=%s completed_dumps=%s\n' "${BASH_LINENO[0]}" "$ui_dump_count" >&2
+      return 1
+    fi
   else
     adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml || return 1
   fi
