@@ -40,11 +40,11 @@ dump_ui() {
   start=$(date +%s%3N)
   # One remote command; remove the previous dump so stale UI can never pass an assertion.
   if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then
-    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml
+    python3 scripts/ci-ui-probe-client.py dump > android/build/native-ui.xml || return 1
   else
-    adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml
+    adb shell -T 'rm -f /sdcard/raschet-ui.xml && uiautomator dump /sdcard/raschet-ui.xml >/dev/null && cat /sdcard/raschet-ui.xml' > android/build/native-ui.xml || return 1
   fi
-  grep -Fq '</hierarchy>' android/build/native-ui.xml
+  grep -Fq '</hierarchy>' android/build/native-ui.xml || return 1
   ui_dump_count=$((ui_dump_count+1))
   ui_dump_ms=$((ui_dump_ms+$(date +%s%3N)-start))
 }
