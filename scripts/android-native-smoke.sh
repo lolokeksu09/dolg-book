@@ -71,6 +71,18 @@ fi
 ui_start=$(date +%s)
 ui_dump_count=0
 ui_dump_ms=0
+ui_stage_start=$(date +%s%3N)
+ui_stage_dumps=0
+ui_stage_dump_ms=0
+ui_stage_done() {
+  local now
+  now=$(date +%s%3N)
+  printf 'RASCHET_UI_STAGE=%s elapsed_ms=%s dumps=%s dump_ms=%s\n' "$1" "$((now-ui_stage_start))" "$((ui_dump_count-ui_stage_dumps))" "$((ui_dump_ms-ui_stage_dump_ms))"
+  ui_stage_start=$now
+  ui_stage_dumps=$ui_dump_count
+  ui_stage_dump_ms=$ui_dump_ms
+}
+source scripts/ci-ui-input.sh
 adb shell am start -W -n "$PACKAGE/dev.ventry.raschet.SplashActivity"
 
 dump_ui() {
@@ -247,6 +259,7 @@ adb exec-out screencap -p > android/build/native-settings-large.png
 tap_text 'Крупный текст'
 tap_text 'Клиенты'
 
+ui_stage_done onboarding_empty_settings
 # Full native UI transaction path, with fictitious records on the fresh CI emulator.
 fill_form_input() {
   local index="$1" value="$2" coords
@@ -262,9 +275,7 @@ if len(nums)!=4: sys.exit("No input coordinates")
 print(f"{(nums[0]+nums[2])//2} {(nums[1]+nums[3])//2}")
 PY
   )
-  adb shell input tap $coords
-  adb shell input text "$value"
-  adb shell input keyevent 4
+  ui_input_actions fill "$coords" "$value"
 }
 replace_form_input() {
   local index="$1" value="$2" coords
@@ -280,10 +291,7 @@ if len(nums)!=4: sys.exit("No input coordinates")
 print(f"{(nums[0]+nums[2])//2} {(nums[1]+nums[3])//2}")
 PY
   )
-  adb shell input tap $coords
-  adb shell input keycombination 113 29
-  adb shell input text "$value"
-  adb shell input keyevent 4
+  ui_input_actions replace "$coords" "$value"
 }
 
 tap_text 'Добавить первого клиента'
@@ -402,6 +410,7 @@ tap_text 'Книга'
 if [[ -n "${RASCHET_SIGNED_APK:-}" ]]; then
   adb install -r "$APK"
 fi
+ui_stage_done transactions_and_reinstall
 # Reopen: the onboarding must not be shown twice and the remaining debt persists.
 adb shell am force-stop "$PACKAGE"
 adb shell am start -W -n "$PACKAGE/dev.ventry.raschet.SplashActivity"
@@ -471,6 +480,7 @@ sleep 0.4
 dump_ui
 grep -Fq '800,00' android/build/native-ui.xml
 
+ui_stage_done persistence_archive
 # The catalog belongs to settings, not home; manual itemized debt remains optional.
 dump_ui
 if grep -Fq 'Каталог товаров' android/build/native-ui.xml; then
@@ -489,12 +499,10 @@ if grep -Fq 'Выбрать из каталога' android/build/native-ui.xml; 
   echo 'Unexpected catalog picker in a clean empty catalog'; exit 1
 fi
 tap_text 'Название товара'
-adb shell input text QA-Apple
-adb shell input keyevent 4
+ui_input_actions text '' QA-Apple
 sleep 0.3
 tap_text '0,00'
-adb shell input text 150
-adb shell input keyevent 4
+ui_input_actions text '' 150
 sleep 0.4
 # Closing and reopening must retain the uncommitted purchase without changing the ledger.
 tap_text 'Закрыть'
@@ -521,6 +529,7 @@ tap_text 'Закрыть'
 sleep 0.3
 tap_text 'Книга'
 
+ui_stage_done catalog_purchase
 # Quick debt creates a new customer and transaction without a separate client form.
 tap_text '+ Записать долг'
 sleep 0.5
@@ -665,8 +674,7 @@ tap_text 'Книга'
 tap_text 'История'
 sleep 0.4
 tap_text 'Имя, телефон или комментарий'
-adb shell input text DirectoryBuyer
-adb shell input keyevent 4
+ui_input_actions text '' DirectoryBuyer
 sleep 0.4
 dump_ui
 grep -Fq 'DirectoryBuyer' android/build/native-ui.xml
@@ -682,6 +690,7 @@ wait_ui_text 0.4 'Клиент: DirectoryBuyer'
 grep -Fq 'Клиент: DirectoryBuyer' android/build/native-ui.xml
 tap_text 'Книга'
 
+ui_stage_done quick_debt_directory_payments_history
 # Client-specific debt limit: denial first, explicit confirmation posts once.
 tap_text 'Клиенты'
 sleep 0.4
@@ -736,14 +745,14 @@ fi
 tap_text 'Закрыть'
 sleep 0.3
 
+ui_stage_done limits_and_draft
 # Collections workspace: plan a real contact without changing the debt.
 tap_text 'Возврат долгов'
 wait_ui_text 0.4 'План работы с непогашенными долгами'
 grep -Fq 'План работы с непогашенными долгами' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-collections.png
 tap_text 'Имя или телефон'
-adb shell input text DraftBuyer
-adb shell input keyevent 4
+ui_input_actions text '' DraftBuyer
 sleep 0.4
 dump_ui
 grep -Fq 'DraftBuyer' android/build/native-ui.xml
@@ -768,8 +777,7 @@ tap_text 'Книга'
 tap_text 'Возврат долгов'
 sleep 0.4
 tap_text 'Имя или телефон'
-adb shell input text DraftBuyer
-adb shell input keyevent 4
+ui_input_actions text '' DraftBuyer
 sleep 0.4
 tap_text 'Запланировать'
 sleep 0.4
@@ -796,8 +804,7 @@ tap_text 'Книга'
 tap_text 'Клиенты'
 sleep 0.4
 tap_text 'Поиск по имени или телефону'
-adb shell input text DraftBuyer
-adb shell input keyevent 4
+ui_input_actions text '' DraftBuyer
 sleep 0.4
 # Select the actual customer row, not the search EditText with identical text.
 tap_text 'DraftBuyer, остаток 23,00 ₽'
@@ -819,6 +826,7 @@ dump_ui
 grep -Fq '13,00' android/build/native-ui.xml
 tap_text 'Книга'
 
+ui_stage_done collections_and_payment_draft
 # Analytics: use real transactions from this smoke run, never sample dashboard data.
 tap_text 'Статистика'
 sleep 1
@@ -858,6 +866,7 @@ if grep -F 'FATAL EXCEPTION' android/build/android-runtime-errors.txt; then
   echo 'Android crash observed during onboarding smoke test'
   exit 1
 fi
+ui_stage_done analytics
 # Wide tablet: verify real dual-pane layout with existing QA book.
 adb shell wm size 2000x1200
 adb shell wm density 160
@@ -870,6 +879,7 @@ grep -Fq 'Выберите клиента' android/build/native-ui.xml
 adb exec-out screencap -p > android/build/native-tablet-clients.png
 adb shell wm size reset
 adb shell wm density reset
+ui_stage_done tablet
 printf 'RASCHET_UI_SECONDS=%s UI_DUMP_COUNT=%s UI_DUMP_MS=%s\n' "$(($(date +%s)-ui_start))" "$ui_dump_count" "$ui_dump_ms"
 printf 'RASCHET_UI_WAIT_COUNT=%s UI_WAIT_RETRIES=%s UI_WAIT_MS=%s\n' "$ui_wait_count" "$ui_wait_retries" "$ui_wait_ms"
 if [[ "${RASCHET_UI_PROBE:-0}" == 1 ]]; then

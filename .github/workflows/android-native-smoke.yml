@@ -15,6 +15,8 @@ on:
       - 'scripts/test-ci-ui-wait.sh'
       - 'scripts/android-test-with-retry.sh'
       - 'scripts/verify-ci-instrumentation.py'
+      - 'scripts/ci-ui-input.sh'
+      - 'scripts/test-ci-ui-input.sh'
   workflow_dispatch:
     inputs:
       backend:
@@ -32,6 +34,11 @@ on:
         type: choice
         options: [parallel, serial]
         default: parallel
+      ui_batch:
+        description: Batch synthetic input commands in parallel API UI lane
+        type: choice
+        options: [enabled, disabled]
+        default: enabled
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -132,6 +139,7 @@ jobs:
           bash -n scripts/android-native-smoke.sh
           python3 scripts/test-ci-ui-probe-client.py -v
           bash scripts/test-ci-ui-wait.sh
+          bash scripts/test-ci-ui-input.sh
           mkdir -p android/build
           cache_flag=--no-build-cache
           if [[ "$RASCHET_CI_GRADLE_CACHE" == 1 ]]; then cache_flag=--build-cache; fi
@@ -141,7 +149,7 @@ jobs:
           printf 'RASCHET_PROBE_TASKS_FROM_CACHE=%s\n' "$(grep -cE '^> Task .* FROM-CACHE$' android/build/ui-probe-gradle.log || true)"
       - uses: ./.github/actions/clean-avd
         with:
-          script: RASCHET_CI_SMOKE_PHASE=ui RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
+          script: RASCHET_CI_SMOKE_PHASE=ui RASCHET_CI_UI_BATCH=${{ (github.event_name != 'workflow_dispatch' || inputs.ui_batch != 'disabled') && '1' || '0' }} RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4
