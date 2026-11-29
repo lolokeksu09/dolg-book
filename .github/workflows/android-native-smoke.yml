@@ -39,6 +39,11 @@ on:
         type: choice
         options: [enabled, disabled]
         default: enabled
+      ui_boot:
+        description: Direct clean boot or compatible snapshot comparison (parallel UI only)
+        type: choice
+        options: [cold, snapshot]
+        default: cold
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -134,7 +139,7 @@ jobs:
           RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          # SDK 35 was provisioned by the preceding debug app build step.
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
           python3 scripts/test-ci-ui-probe-client.py -v
@@ -147,7 +152,23 @@ jobs:
           gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon "$cache_flag" --console=plain 2>&1 | tee android/build/ui-probe-gradle.log
           printf 'RASCHET_PROBE_BUILD_SECONDS=%s\n' "$(($(date +%s)-start))"
           printf 'RASCHET_PROBE_TASKS_FROM_CACHE=%s\n' "$(grep -cE '^> Task .* FROM-CACHE$' android/build/ui-probe-gradle.log || true)"
-      - uses: ./.github/actions/clean-avd
+      - name: Run UI on direct pristine cold boot
+        if: github.event_name != 'workflow_dispatch' || inputs.ui_boot != 'snapshot'
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          RASCHET_CI_TEST_COMMAND: RASCHET_CI_SMOKE_PHASE=ui RASCHET_CI_UI_BATCH=${{ (github.event_name != 'workflow_dispatch' || inputs.ui_batch != 'disabled') && '1' || '0' }} RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader
+          script: bash scripts/ci-clean-avd.sh run
+      - name: Run UI with compatible pristine snapshot (comparison)
+        if: github.event_name == 'workflow_dispatch' && inputs.ui_boot == 'snapshot'
+        uses: ./.github/actions/clean-avd
         with:
           script: RASCHET_CI_SMOKE_PHASE=ui RASCHET_CI_UI_BATCH=${{ (github.event_name != 'workflow_dispatch' || inputs.ui_batch != 'disabled') && '1' || '0' }} RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
