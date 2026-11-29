@@ -66,6 +66,7 @@ jobs:
         env:
           RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
         run: |
+          set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
