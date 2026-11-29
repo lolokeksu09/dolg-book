@@ -1,4 +1,28 @@
-# CI efficiency pilot
+# CI efficiency: accepted configuration and evidence
+
+## Accepted baseline
+
+**Status: accepted and merged.** As of 2026-11-29, source baseline `8fa62471da182a018329cdc0fe751485d4416540` (PR #56, tested head `076a574e3429de9273961a73338af17dbc7b920f`; matching trees). The following is the current operating contract; historical experiments below are evidence, not pending work.
+
+| Measurement | Result | Evidence |
+|---|---:|---|
+| Original native smoke job | 20:25 (1225s) | PR #44 historical baseline below |
+| Accepted parallel pipeline, first run | 7:43 (463s) | [46248562937](https://github.com/lolokeksu09/dolg-book/actions/runs/46248562937) |
+| Accepted parallel pipeline, warm run | 7:12 (432s) | [46250675904](https://github.com/lolokeksu09/dolg-book/actions/runs/46250675904) |
+
+Warm run: 88 fresh instrumented tests; 9 UI probe host tests; 3 freshness guard tests; input helper PASS; all smoke markers; 311 fresh accepted hierarchy dumps; 88 Gradle task-output cache hits (21 app + 31 probe + 36 instrumentation). Active runner seconds: 705; critical path elapsed 432s from first active job start through aggregate. Observed reduction vs historical baseline 64.7%, not a controlled same-revision causal comparison. Runner time and wall time differ; 7:12 is a measured reference, not a guaranteed duration or ceiling on future coverage.
+
+**Preserve:**
+
+- [Native smoke workflow](../.github/workflows/android-native-smoke.yml): default parallel instrumentation and UI on independently pristine emulators, existing fail-closed `emulator` aggregate; retain manual serial/CLI/cache-disabled/fixed-wait/input-batch-disabled controls. No selected failed, skipped or cancelled job can pass the aggregate.
+- [Clean AVD action](../.github/actions/clean-avd/action.yml): exact compatible fingerprint, pristine seed saved before app installation, no post-test snapshot saves; clean boot fallback only when snapshot unavailable. Keep SDK compatibility checks.
+- Gradle task-output caching for debug CI, never cached or skipped instrumentation verdicts; [fresh execution guard](../scripts/verify-ci-instrumentation.py) requires positive matching start/finish counts and actual connected test execution.
+- Persistent authenticated [UI probe](../scripts/ci-ui-probe-client.py), unique active-root scope, at most three fresh requests on missing active root; reject invalid XML, ambiguous roots and transport errors. Preserve [bounded waits](../scripts/ci-ui-wait.sh), [isolated input batching](../scripts/ci-ui-input.sh), all financial/persistence assertions, captures, benchmark evidence and phase measurements. Signed/local/staging paths retain their existing contract.
+- Any proposed optimization must preserve coverage and demonstrate a benefit with comparable cold/warm runs, matching source/configuration where practical, full gate results, critical path and runner seconds. Avoid repeated tests on unchanged inputs solely to collect a green badge; do not skip applicable checks. Stop CI-only optimization unless a real regression, material bottleneck or explicit owner request justifies it.
+
+**Rejected experiment:** [PR #57](https://github.com/lolokeksu09/dolg-book/pull/57), head `12b6b2e546a87c9b742670464f174c2b75a8fa7f`, closed without merge. Direct cold boot first [run](https://github.com/lolokeksu09/dolg-book/actions/runs/46252823727) passed in 577s (9:37); [warm control](https://github.com/lolokeksu09/dolg-book/actions/runs/46254484196) passed 88 instrumented tests but UI failed after 47 accepted requests (`Cannot find UI target after scrolling: Крупный текст`). No complete warm timing or demonstrated benefit; causal link to cold boot not established. Snapshot-based main remains accepted.
+
+---
 
 Baseline: PR #44, head `372861c015bf7fe2e1aa515dde67224b8c302329` (all required PR workflows passed). Job durations from GitHub Actions API (start to completion, excluding queue):
 
