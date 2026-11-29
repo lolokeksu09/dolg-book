@@ -16,7 +16,16 @@ else
   # connectedDebugAndroidTest builds and installs both APKs; no redundant assemble/install.
   # Instrumentation tests run only with the isolated debug package.
   instrumentation_start=$(date +%s)
-  bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon
+  if [[ -n "${RASCHET_CI_GRADLE_CACHE:-}" ]]; then
+    case "$RASCHET_CI_GRADLE_CACHE" in
+      1) cache_flag=--build-cache ;;
+      0) cache_flag=--no-build-cache ;;
+      *) echo 'Invalid debug CI Gradle cache mode' >&2; exit 1 ;;
+    esac
+    RASCHET_CI_REQUIRE_FRESH_TESTS=1 bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon "$cache_flag" --console=plain
+  else
+    bash scripts/android-test-with-retry.sh -p android connectedDebugAndroidTest --no-daemon
+  fi
   printf 'RASCHET_INSTRUMENTATION_SECONDS=%s\n' "$(($(date +%s)-instrumentation_start))"
   test -s "$APK"
   # Expose capacity benchmark measurements in CI before clearing logcat.

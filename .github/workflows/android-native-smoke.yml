@@ -13,6 +13,8 @@ on:
       - 'scripts/test-ci-ui-probe-client.py'
       - 'scripts/ci-ui-wait.sh'
       - 'scripts/test-ci-ui-wait.sh'
+      - 'scripts/android-test-with-retry.sh'
+      - 'scripts/verify-ci-instrumentation.py'
   workflow_dispatch:
     inputs:
       backend:
@@ -20,6 +22,11 @@ on:
         type: choice
         options: [api, api-fixed, cli]
         default: api
+      gradle_cache:
+        description: Gradle task-output cache (disable for comparison)
+        type: choice
+        options: [enabled, disabled]
+        default: enabled
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -52,18 +59,28 @@ jobs:
           gradle-version: '8.11.1'
           # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
           cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Verify fresh instrumentation evidence guard
+        run: python3 scripts/verify-ci-instrumentation.py --self-test
       - name: Build and verify test-only UI probe
         if: github.event_name != 'workflow_dispatch' || inputs.backend != 'cli'
+        env:
+          RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
           python3 scripts/test-ci-ui-probe-client.py -v
           bash scripts/test-ci-ui-wait.sh
-          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
+          mkdir -p android/build
+          cache_flag=--no-build-cache
+          if [[ "$RASCHET_CI_GRADLE_CACHE" == 1 ]]; then cache_flag=--build-cache; fi
+          start=$(date +%s)
+          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon "$cache_flag" --console=plain 2>&1 | tee android/build/ui-probe-gradle.log
+          printf 'RASCHET_PROBE_BUILD_SECONDS=%s\n' "$(($(date +%s)-start))"
+          printf 'RASCHET_PROBE_TASKS_FROM_CACHE=%s\n' "$(grep -cE '^> Task .* FROM-CACHE$' android/build/ui-probe-gradle.log || true)"
       - uses: ./.github/actions/clean-avd
         with:
-          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
+          script: RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,6 +116,10 @@ jobs:
             android/build/raschet-benchmark.txt
             android/build/native-ui.xml
             android/build/ui-probe-instrumentation.txt
+            android/build/ui-probe-gradle.log
+            android/build/instrumentation-attempt-*.log
+            android/app/build/outputs/androidTest-results/connected/**/*.xml
+            android/build/native-collections.png
             android/build/native-clients-filtered.png
             android/build/native-launcher-anr.xml
             android/build/android-runtime-errors.txt
