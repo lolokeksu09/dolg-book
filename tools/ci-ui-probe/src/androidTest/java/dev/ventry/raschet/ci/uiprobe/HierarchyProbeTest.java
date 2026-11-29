@@ -24,6 +24,8 @@ import static org.junit.Assert.assertTrue;
 @RunWith(AndroidJUnit4.class)
 public final class HierarchyProbeTest {
     private static final int MAX_XML_BYTES = 8 * 1024 * 1024;
+    private static final byte[] NO_ACTIVE_ROOT =
+            "NO_ACTIVE_ROOT".getBytes(StandardCharsets.US_ASCII);
 
     @Test
     public void serveFreshHierarchies() throws Exception {
@@ -61,7 +63,13 @@ public final class HierarchyProbeTest {
                         device.dumpWindowHierarchy(xml);
                         // AndroidX dumps multiple windows. Preserve the legacy active-root scope.
                         AccessibilityNodeInfo active = instrumentation.getUiAutomation().getRootInActiveWindow();
-                        assertNotNull("No active accessibility root", active);
+                        // Window transitions may briefly leave no active accessibility root.
+                        // Report that specific condition without killing the probe server.
+                        // The client must request a new dump within its existing retry bound.
+                        if (active == null) {
+                            reply(output, NO_ACTIVE_ROOT);
+                            continue;
+                        }
                         CharSequence pkg = active.getPackageName();
                         CharSequence cls = active.getClassName();
                         assertNotNull(pkg);
