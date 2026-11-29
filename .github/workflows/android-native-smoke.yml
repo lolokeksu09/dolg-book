@@ -14,12 +14,6 @@ on:
       - 'scripts/ci-ui-wait.sh'
       - 'scripts/test-ci-ui-wait.sh'
   workflow_dispatch:
-    inputs:
-      backend:
-        description: UI hierarchy backend (CLI for diagnosis only)
-        type: choice
-        options: [api, api-fixed, cli]
-        default: api
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -32,6 +26,10 @@ jobs:
   emulator:
     # Defer only the analytics draft; manual runs and ready-for-review remain enabled.
     if: github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft
+    strategy:
+      fail-fast: false
+      matrix:
+        waits: [adaptive, fixed]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -53,7 +51,6 @@ jobs:
           # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
           cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
       - name: Build and verify test-only UI probe
-        if: github.event_name != 'workflow_dispatch' || inputs.backend != 'cli'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
           bash -n scripts/ci-ui-probe.sh
@@ -63,12 +60,12 @@ jobs:
           gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
       - uses: ./.github/actions/clean-avd
         with:
-          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
+          script: RASCHET_UI_PROBE=1 RASCHET_UI_FIXED_WAITS=${{ matrix.waits == 'fixed' && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Raschet-native-emulator-captures
+          name: Raschet-native-emulator-captures-${{ matrix.waits }}
           path: |
             android/build/native-intro-ventry.png
             android/build/native-intro-ventry-expanded.png
