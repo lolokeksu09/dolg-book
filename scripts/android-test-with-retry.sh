@@ -7,6 +7,9 @@ mkdir -p android/build
 for attempt in 1 2 3; do
   log="android/build/instrumentation-attempt-${attempt}.log"
   if gradle "$@" 2>&1 | tee "$log"; then
+    if [[ "${RASCHET_CI_REQUIRE_FRESH_TESTS:-0}" == 1 ]]; then
+      python3 scripts/verify-ci-instrumentation.py "$log"
+    fi
     exit 0
   else
     codes=("${PIPESTATUS[@]}")

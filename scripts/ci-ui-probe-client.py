@@ -4,9 +4,15 @@ import os
 import socket
 import struct
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 MAX_BYTES = 8 * 1024 * 1024
+MAX_ROOT_ATTEMPTS = 3
+
+
+class MissingActiveRoot(RuntimeError):
+    """The active window changed or was absent from this fresh snapshot."""
 
 
 def read_exact(connection, size):
@@ -30,6 +36,12 @@ def active_hierarchy(payload):
         and node.get("package") == package.decode("utf-8")
         and node.get("class") == class_name.decode("utf-8")
     ]
+    if not active:
+        candidates = [(node.get("package"), node.get("class")) for node in root if node.tag == "node"]
+        raise MissingActiveRoot(
+            f"Missing active root {package.decode('utf-8')}/{class_name.decode('utf-8')}; "
+            f"snapshot roots={candidates!r}"
+        )
     if len(active) != 1:
         raise RuntimeError(f"Expected exactly one active window root, got {len(active)}")
     for node in list(root):
@@ -38,8 +50,7 @@ def active_hierarchy(payload):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def main():
-    command = {"ping": b"P", "dump": b"D", "stop": b"S"}[sys.argv[1]]
+def request(command):
     token = os.environ["RASCHET_UI_PROBE_TOKEN"].encode("ascii")
     if len(token) != 32:
         raise RuntimeError("Invalid UI probe token length")
@@ -50,9 +61,27 @@ def main():
         if not 0 < length <= MAX_BYTES:
             raise RuntimeError("Invalid UI probe response length")
         payload = read_exact(connection, length)
+    return payload
+
+
+def fresh_hierarchy(fetch):
+    """Retry only a missing root, with a new authenticated dump on every attempt."""
+    for attempt in range(1, MAX_ROOT_ATTEMPTS + 1):
+        try:
+            return active_hierarchy(fetch(b"D"))
+        except MissingActiveRoot as exc:
+            print(f"RASCHET_UI_ROOT_MISS attempt={attempt}/{MAX_ROOT_ATTEMPTS}: {exc}", file=sys.stderr)
+            if attempt == MAX_ROOT_ATTEMPTS:
+                raise
+            time.sleep(0.15)
+
+
+def main():
+    command = {"ping": b"P", "dump": b"D", "stop": b"S"}[sys.argv[1]]
     if command == b"D":
-        sys.stdout.buffer.write(active_hierarchy(payload))
+        sys.stdout.buffer.write(fresh_hierarchy(request))
     else:
+        payload = request(command)
         if command == b"P":
             if payload != b"PONG":
                 raise RuntimeError("Unexpected UI probe ping acknowledgement")
