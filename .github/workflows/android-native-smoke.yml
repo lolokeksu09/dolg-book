@@ -11,13 +11,34 @@ on:
       - 'tools/ci-ui-probe/**'
       - 'scripts/ci-ui-probe*'
       - 'scripts/test-ci-ui-probe-client.py'
+      - 'scripts/ci-ui-wait.sh'
+      - 'scripts/test-ci-ui-wait.sh'
+      - 'scripts/android-test-with-retry.sh'
+      - 'scripts/verify-ci-instrumentation.py'
+      - 'scripts/ci-ui-input.sh'
+      - 'scripts/test-ci-ui-input.sh'
   workflow_dispatch:
     inputs:
       backend:
         description: UI hierarchy backend (CLI for diagnosis only)
         type: choice
-        options: [api, cli]
+        options: [api, api-fixed, cli]
         default: api
+      gradle_cache:
+        description: Gradle task-output cache (disable for comparison)
+        type: choice
+        options: [enabled, disabled]
+        default: enabled
+      layout:
+        description: Parallel isolated emulators or original serial comparison
+        type: choice
+        options: [parallel, serial]
+        default: parallel
+      ui_batch:
+        description: Batch synthetic input commands in parallel API UI lane
+        type: choice
+        options: [enabled, disabled]
+        default: enabled
 
 concurrency:
   group: native-smoke-${{ github.event.pull_request.number || github.ref }}
@@ -27,9 +48,8 @@ permissions:
   contents: read
 
 jobs:
-  emulator:
-    # Defer only the analytics draft; manual runs and ready-for-review remain enabled.
-    if: github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft
+  instrumentation:
+    if: (github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.layout != 'serial')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -50,17 +70,86 @@ jobs:
           gradle-version: '8.11.1'
           # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
           cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Install Android SDK and verify fresh test guard
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          bash -n scripts/android-native-smoke.sh
+          python3 scripts/verify-ci-instrumentation.py --self-test
+      - uses: ./.github/actions/clean-avd
+        with:
+          script: RASCHET_CI_SMOKE_PHASE=instrumentation RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} bash scripts/android-native-smoke.sh
+      - name: Upload instrumentation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raschet-native-instrumentation
+          path: |
+            android/build/raschet-benchmark.txt
+            android/build/instrumentation-attempt-*.log
+            android/app/build/outputs/androidTest-results/connected/**/*.xml
+            android/app/build/reports/androidTests/connected/**
+          if-no-files-found: warn
+          retention-days: 14
+
+  ui:
+    # Defer only the analytics draft; manual runs and ready-for-review remain enabled.
+    if: (github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft) && (github.event_name != 'workflow_dispatch' || inputs.layout != 'serial')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM for x86_64 Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
+          cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Build exact-revision debug app before starting emulator
+        env:
+          RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p android/build
+          cache_flag=--no-build-cache
+          if [[ "$RASCHET_CI_GRADLE_CACHE" == 1 ]]; then cache_flag=--build-cache; fi
+          start=$(date +%s)
+          gradle -p android :app:assembleDebug --no-daemon "$cache_flag" --console=plain 2>&1 | tee android/build/ui-app-gradle.log
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          printf 'RASCHET_UI_APP_BUILD_SECONDS=%s\n' "$(($(date +%s)-start))"
       - name: Build and verify test-only UI probe
         if: github.event_name != 'workflow_dispatch' || inputs.backend != 'cli'
+        env:
+          RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
         run: |
+          set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
           bash -n scripts/ci-ui-probe.sh
           bash -n scripts/android-native-smoke.sh
           python3 scripts/test-ci-ui-probe-client.py -v
-          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon
+          bash scripts/test-ci-ui-wait.sh
+          bash scripts/test-ci-ui-input.sh
+          mkdir -p android/build
+          cache_flag=--no-build-cache
+          if [[ "$RASCHET_CI_GRADLE_CACHE" == 1 ]]; then cache_flag=--build-cache; fi
+          start=$(date +%s)
+          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon "$cache_flag" --console=plain 2>&1 | tee android/build/ui-probe-gradle.log
+          printf 'RASCHET_PROBE_BUILD_SECONDS=%s\n' "$(($(date +%s)-start))"
+          printf 'RASCHET_PROBE_TASKS_FROM_CACHE=%s\n' "$(grep -cE '^> Task .* FROM-CACHE$' android/build/ui-probe-gradle.log || true)"
       - uses: ./.github/actions/clean-avd
         with:
-          script: RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} bash scripts/android-native-smoke.sh
+          script: RASCHET_CI_SMOKE_PHASE=ui RASCHET_CI_UI_BATCH=${{ (github.event_name != 'workflow_dispatch' || inputs.ui_batch != 'disabled') && '1' || '0' }} RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
       - name: Upload screenshots and UI check
         if: always()
         uses: actions/upload-artifact@v4
@@ -96,8 +185,132 @@ jobs:
             android/build/raschet-benchmark.txt
             android/build/native-ui.xml
             android/build/ui-probe-instrumentation.txt
+            android/build/ui-probe-gradle.log
+            android/build/ui-app-gradle.log
+            android/build/instrumentation-attempt-*.log
+            android/app/build/outputs/androidTest-results/connected/**/*.xml
+            android/build/native-collections.png
             android/build/native-clients-filtered.png
             android/build/native-launcher-anr.xml
             android/build/android-runtime-errors.txt
           if-no-files-found: warn
           retention-days: 14
+
+  serial:
+    # Defer only the analytics draft; manual runs and ready-for-review remain enabled.
+    if: (github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft) && (github.event_name == 'workflow_dispatch' && inputs.layout == 'serial')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM for x86_64 Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          # PR caches are scoped to that PR; permit warm re-runs without changing release jobs.
+          cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
+      - name: Verify fresh instrumentation evidence guard
+        run: python3 scripts/verify-ci-instrumentation.py --self-test
+      - name: Build and verify test-only UI probe
+        if: github.event_name != 'workflow_dispatch' || inputs.backend != 'cli'
+        env:
+          RASCHET_CI_GRADLE_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          bash -n scripts/ci-ui-probe.sh
+          bash -n scripts/android-native-smoke.sh
+          python3 scripts/test-ci-ui-probe-client.py -v
+          bash scripts/test-ci-ui-wait.sh
+          mkdir -p android/build
+          cache_flag=--no-build-cache
+          if [[ "$RASCHET_CI_GRADLE_CACHE" == 1 ]]; then cache_flag=--build-cache; fi
+          start=$(date +%s)
+          gradle -p tools/ci-ui-probe assembleDebug assembleDebugAndroidTest --no-daemon "$cache_flag" --console=plain 2>&1 | tee android/build/ui-probe-gradle.log
+          printf 'RASCHET_PROBE_BUILD_SECONDS=%s\n' "$(($(date +%s)-start))"
+          printf 'RASCHET_PROBE_TASKS_FROM_CACHE=%s\n' "$(grep -cE '^> Task .* FROM-CACHE$' android/build/ui-probe-gradle.log || true)"
+      - uses: ./.github/actions/clean-avd
+        with:
+          script: RASCHET_CI_GRADLE_CACHE=${{ (github.event_name != 'workflow_dispatch' || inputs.gradle_cache != 'disabled') && '1' || '0' }} RASCHET_UI_PROBE=${{ (github.event_name != 'workflow_dispatch' || inputs.backend != 'cli') && '1' || '0' }} RASCHET_UI_FIXED_WAITS=${{ (github.event_name == 'workflow_dispatch' && inputs.backend == 'api-fixed') && '1' || '0' }} bash scripts/android-native-smoke.sh
+      - name: Upload screenshots and UI check
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raschet-native-serial-captures
+          path: |
+            android/build/native-intro-ventry.png
+            android/build/native-intro-ventry-expanded.png
+            android/build/native-intro-1.png
+            android/build/native-intro-1-practice.png
+            android/build/native-intro-2.png
+            android/build/native-intro-2-practice.png
+            android/build/native-intro-3.png
+            android/build/native-intro-3-practice.png
+            android/build/native-home.png
+            android/build/native-analytics-empty.png
+            android/build/native-clients.png
+            android/build/native-history.png
+            android/build/native-settings.png
+            android/build/native-tablet-clients.png
+            android/build/native-settings-large.png
+            android/build/native-ledger-800.png
+            android/build/native-client-compact.png
+            android/build/native-payment-projection.png
+            android/build/native-period-report.png
+            android/build/native-client-archive.png
+            android/build/native-purchase-form.png
+            android/build/native-purchase-details.png
+            android/build/native-analytics-overview.png
+            android/build/native-analytics-ranking.png
+            android/build/native-analytics-client.png
+            android/build/native-failure.png
+            android/build/raschet-benchmark.txt
+            android/build/native-ui.xml
+            android/build/ui-probe-instrumentation.txt
+            android/build/ui-probe-gradle.log
+            android/build/instrumentation-attempt-*.log
+            android/app/build/outputs/androidTest-results/connected/**/*.xml
+            android/build/native-collections.png
+            android/build/native-clients-filtered.png
+            android/build/native-launcher-anr.xml
+            android/build/android-runtime-errors.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+  emulator:
+    # Preserve the original required check. Any failed, cancelled or skipped
+    # selected lane blocks the check; a deliberately unselected lane is expected.
+    if: always() && (github.event_name != 'pull_request' || github.head_ref != 'feature/analytics-module' || !github.event.pull_request.draft)
+    needs: [instrumentation, ui, serial]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all selected smoke phases
+        env:
+          LAYOUT: ${{ github.event_name == 'workflow_dispatch' && inputs.layout || 'parallel' }}
+          INSTRUMENTATION_RESULT: ${{ needs.instrumentation.result }}
+          UI_RESULT: ${{ needs.ui.result }}
+          SERIAL_RESULT: ${{ needs.serial.result }}
+        run: |
+          set -euo pipefail
+          printf 'layout=%s instrumentation=%s ui=%s serial=%s\n' "$LAYOUT" "$INSTRUMENTATION_RESULT" "$UI_RESULT" "$SERIAL_RESULT"
+          case "$LAYOUT" in
+            parallel)
+              [[ "$INSTRUMENTATION_RESULT" == success && "$UI_RESULT" == success && "$SERIAL_RESULT" == skipped ]]
+              ;;
+            serial)
+              [[ "$SERIAL_RESULT" == success && "$INSTRUMENTATION_RESULT" == skipped && "$UI_RESULT" == skipped ]]
+              ;;
+            *) exit 1 ;;
+          esac
+          echo 'RASCHET_NATIVE_GATE_PASS'
