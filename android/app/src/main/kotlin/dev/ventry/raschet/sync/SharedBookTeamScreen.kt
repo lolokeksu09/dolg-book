@@ -76,14 +76,14 @@ internal fun SharedBookTeamScreen(state:SharedBookTeamViewModel.State,
                 }
             }
         }
-        if(state.confirm!=null)AlertDialog(
+        state.confirm?.let { action -> AlertDialog(
             onDismissRequest=onDismiss,
             title={Text("Подтвердите действие")},
-            text={Text(when(val a=state.confirm){
+            text={Text(when(val a=action){
                 is SharedBookTeamViewModel.Action.Change->"Устройство ${a.value.device.toString().takeLast(8)}: ${a.value.expected.label} → ${a.value.target.label}. Сервер проверит актуальные права."
                 is SharedBookTeamViewModel.Action.Cancel->"Отменить ещё не принятое приглашение?"
             })},
             confirmButton={TextButton(onClick=onConfirm,enabled=!state.busy){Text("Подтвердить")}},
-            dismissButton={TextButton(onClick=onDismiss){Text("Назад")}})
+            dismissButton={TextButton(onClick=onDismiss){Text("Назад")}}) }
     }
 }
