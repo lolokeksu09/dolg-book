@@ -21,7 +21,7 @@ import javax.net.ssl.TrustManagerFactory
 
 /** Only compiled into the isolated licensed-staging instrumentation APK. */
 internal object CloudStagingAcceptance {
-    private fun protocol():CloudBackupProtocol {
+    internal fun protocol():CloudBackupProtocol {
         check(BuildConfig.APPLICATION_ID=="dev.ventry.raschet.licensedstaging")
         check(BuildConfig.LICENSE_REQUIRED && !BuildConfig.LICENSE_PUBLIC_PROFILE)
         check(BuildConfig.LICENSE_ORIGIN=="https://127.0.0.1:18444")
