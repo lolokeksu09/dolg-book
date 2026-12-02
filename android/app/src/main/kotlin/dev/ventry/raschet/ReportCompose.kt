@@ -77,7 +77,7 @@ object ReportCompose {
                     }
                     val current = report
                     when {
-                        current != null -> ReportContent(current, initialLimit, actions)
+                        current != null -> ReportContent(current, initialLimit, actions) { DailyClosePanel(data.snapshot.entries, data.today) }
                         failed -> Column(Modifier.fillMaxSize().background(ledgerBg).padding(16.dp)) {
                             Text("Не удалось построить отчёт.", color = ledgerText)
                             OutlinedButton(onClick = { failed = false; attempt++ }) { Text("Повторить") }
@@ -105,7 +105,8 @@ private fun ReportValue(title: String, amount: Long, color: Color = ledgerText) 
 }
 
 @Composable
-internal fun ReportContent(report: PeriodReport, initialLimit: Int, actions: ReportActions) {
+internal fun ReportContent(report: PeriodReport, initialLimit: Int, actions: ReportActions,
+    dailyClose: (@Composable () -> Unit)? = null) {
     var limit by remember { mutableIntStateOf(initialLimit) }
     Box(Modifier.fillMaxSize().background(ledgerBg), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 800.dp).fillMaxSize().testTag("report-list"),
@@ -114,6 +115,7 @@ internal fun ReportContent(report: PeriodReport, initialLimit: Int, actions: Rep
                 Text("Финансовый отчёт", color = ledgerText, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                 Text("Движение задолженности, не выручка и не прибыль", color = ledgerMuted, fontSize = 13.sp)
             }
+            if (dailyClose != null) item("daily-close") { dailyClose() }
             item("period") {
                 LedgerMetric("Период отчёта", ledgerLongDate.format(report.from) + " — " + ledgerLongDate.format(report.to),
                     action = actions.period)
