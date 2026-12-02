@@ -20,6 +20,7 @@ internal class SharedBookPull(
             override fun toString() = "SharedBookCandidate(redacted)"
         }
         data object Unchanged : Result
+        data object RecoveryRequired : Result
         data object LocalPending : Result
         data object LocalStateChanged : Result
         data object NotEnrolled : Result
@@ -34,6 +35,7 @@ internal class SharedBookPull(
 
     /** Run on IO. A candidate is not permission to overwrite the ledger. */
     fun review(id: SharedBookOutbox.Identity): Result {
+        if (outbox.intent(id)!=null) return Result.RecoveryRequired
         val local = outbox.state(id) ?: return Result.NotEnrolled
         if (outbox.pending(id) != null) return Result.LocalPending
         val identity = SharedBookSecretVault.Identity(id.book,id.device,local.epoch)
@@ -62,7 +64,7 @@ internal class SharedBookPull(
                 expected
             }
             // Recheck after the network call; the future apply transaction MUST recheck again.
-            if (outbox.state(id) != local || outbox.pending(id) != null) return Result.LocalStateChanged
+            if (outbox.intent(id)!=null || outbox.state(id) != local || outbox.pending(id) != null) return Result.LocalStateChanged
             if (reply.revision == local.revision) return Result.Unchanged
             return Result.Candidate(local,checkNotNull(binding),reply.envelope)
         }

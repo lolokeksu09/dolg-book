@@ -183,7 +183,8 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
     fun pending(id: Identity): Pending? = tx { pending(it,id) }
 
     /** Encrypt before entering this method. Retrying the same operation must use identical bytes. */
-    fun enqueue(id: Identity, envelope: ByteArray): Pending = tx { db ->
+    fun enqueue(id: Identity, envelope: ByteArray, expectedBaseline: Baseline?=null): Pending = tx { db ->
+        check(baseline(db,id)==expectedBaseline) { "Acknowledged baseline changed or missing." }
         check(intent(db,id)==null) { "Remote apply recovery required." }
         require(envelope.size in SharedBookCipher.OVERHEAD+1..SharedBookCipher.MAX)
         val bytes=envelope.copyOf()
@@ -222,7 +223,7 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
     /** Only call after validating a receipt from the authenticated endpoint.
      * Duplicate receipt is harmless. Conflicts are not erased by an unrelated response.
      */
-    fun acknowledge(id: Identity, receipt: Receipt): Boolean = tx { db ->
+    fun acknowledge(id: Identity, receipt: Receipt, sentFingerprint:String?=null): Boolean = tx { db ->
         if (intent(db,id)!=null) return@tx false
         if (receipt.digest.size!=32) return@tx false
         val old=pending(db,id)
@@ -236,12 +237,16 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
         if (old.binding.epoch!=receipt.epoch || old.binding.acceptedRevision!=receipt.revision ||
             !MessageDigest.isEqual(old.digest,receipt.digest)) return@tx false
         check(state(db,id)==State(old.binding.epoch,old.binding.baseRevision))
+        val prior=baseline(db,id)
+        if(prior!=null && (prior.state!=state(db,id) || sentFingerprint==null ||
+            !sentFingerprint.matches(Regex("[0-9a-f]{64}")))) return@tx false
         check(db.update("state",ContentValues().apply { put("revision",receipt.revision) },
             "id=?",arrayOf(id.id))==1)
         check(db.insertWithOnConflict("receipts",null,ContentValues().apply {
             put("id",id.id); put("operation",receipt.operation.toString()); put("epoch",receipt.epoch)
             put("revision",receipt.revision); put("digest",receipt.digest)
         },SQLiteDatabase.CONFLICT_REPLACE)!=-1L)
+        if(prior!=null) putBaseline(db,id,Baseline(State(receipt.epoch,receipt.revision),checkNotNull(sentFingerprint)))
         check(db.delete("pending","id=?",arrayOf(id.id))==1)
         true
     }

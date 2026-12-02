@@ -59,6 +59,16 @@ internal object SharedBookGuardedApply {
     /** Canonical content fingerprint; NOT an assertion that this content was acknowledged. */
     fun fingerprint(ledger:LedgerStore):String = fingerprint(canonical(ledger.writableDatabase))
 
+    /** One SQLite read transaction captures all portable fields through LedgerJson.write.
+     * The bytes are caller-owned and must be cleared after encryption. */
+    internal fun captureBytes(ledger:LedgerStore):ByteArray =
+        canonical(ledger.writableDatabase).toByteArray(Charsets.UTF_8).also {
+            if(it.size>SharedBookCipher.MAX_PLAIN) {
+                it.fill(0)
+                throw IllegalArgumentException("Книга слишком большая для синхронизации.")
+            }
+        }
+
     private fun verifyContext(b:Baseline,c:SharedBookPull.Result.Candidate) {
         require(c.local==SharedBookOutbox.State(b.epoch,b.revision) &&
             c.binding.book==b.book && c.binding.epoch==b.epoch &&
