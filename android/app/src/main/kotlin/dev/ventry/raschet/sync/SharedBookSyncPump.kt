@@ -28,10 +28,10 @@ internal class SharedBookSyncPump(
             } catch (_:IllegalArgumentException) {
                 return@synchronized Result.KEY_UNAVAILABLE
             }
-            plain.fill(0)
+            val sentFingerprint=try { SharedBookContentHash.of(plain) } finally { plain.fill(0) }
             when(val reply=http.upload(pending,it.deviceToken)) {
                 is SharedBookHttp.Upload.Accepted ->
-                    if(outbox.acknowledge(id,reply.receipt)) Result.SENT else Result.INVALID_RESPONSE
+                    if(outbox.acknowledge(id,reply.receipt,sentFingerprint)) Result.SENT else Result.INVALID_RESPONSE
                 SharedBookHttp.Upload.Conflict -> {
                     if(outbox.markConflict(id,pending.binding.operation)) Result.CONFLICT else Result.INVALID_RESPONSE
                 }
