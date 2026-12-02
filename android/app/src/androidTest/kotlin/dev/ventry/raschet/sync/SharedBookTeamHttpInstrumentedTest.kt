@@ -1,0 +1,60 @@
+package dev.ventry.raschet.sync
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import java.security.cert.Certificate
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SharedBookTeamHttpInstrumentedTest {
+    private class Wire(path:String,private val code:Int,private val body:String):HttpsURLConnection(URL("https://localhost"+path)){
+        val sent=ByteArrayOutputStream()
+        override fun connect(){connected=true}
+        override fun disconnect(){connected=false}
+        override fun usingProxy()=false
+        override fun getCipherSuite()="test"
+        override fun getLocalCertificates():Array<Certificate>?=null
+        override fun getServerCertificates():Array<Certificate> = emptyArray()
+        override fun getResponseCode()=code
+        override fun getContentType()="application/json"
+        override fun getContentLengthLong()=body.toByteArray().size.toLong()
+        override fun getInputStream()=ByteArrayInputStream(body.toByteArray())
+        override fun getOutputStream()=sent
+    }
+    @Test fun strictSelfRosterAndExactRoleRetry(){
+        val book=UUID.randomUUID();val owner=UUID.randomUUID();val member=UUID.randomUUID()
+        val token=ByteArray(32){7}
+        fun api(suffix:String,code:Int,json:String):Pair<SharedBookTeamHttp,Wire>{
+            val path="/v2/books/$book$suffix"
+            val wire=Wire(path,code,json)
+            return SharedBookTeamHttp{assertEquals(path,it);wire} to wire
+        }
+        val self="""{"device_id":"$owner","role":"owner","revision":2,"epoch":1}"""
+        assertEquals(SharedBookTeamHttp.Role.OWNER,
+            (api("/self",200,self).first.self(book,token) as SharedBookTeamHttp.Result.Ok).value.role)
+        assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.INVALID),
+            api("/self",200,self.replace("owner","admin")).first.self(book,token))
+        val roster="""{"revision":2,"epoch":1,"devices":[{"device_id":"$owner","role":"owner","revoked":false},{"device_id":"$member","role":"editor","revoked":false}],"invites":[]}"""
+        val parsed=api("/team",200,roster).first.roster(book,token) as SharedBookTeamHttp.Result.Ok
+        assertEquals(2,parsed.value.devices.size)
+        assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.INVALID),
+            api("/team",200,roster.replace(member.toString(),owner.toString())).first.roster(book,token))
+        val change=SharedBookTeamHttp.Change(UUID.randomUUID(),member,SharedBookTeamHttp.Role.EDITOR,SharedBookTeamHttp.Role.READER)
+        val (first,wire1)=api("/team/$member/role",503,"")
+        val (second,wire2)=api("/team/$member/role",200,"""{"status":"ok"}""")
+        assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.RETRY),first.change(book,token,change))
+        assertEquals(SharedBookTeamHttp.Result.Ok(Unit),second.change(book,token,change))
+        assertArrayEquals(wire1.sent.toByteArray(),wire2.sent.toByteArray())
+        assertFalse(wire2.instanceFollowRedirects)
+        assertEquals(change.operation.toString(),JSONObject(wire2.sent.toString("UTF-8")).getString("operation_id"))
+        assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.DENIED),
+            api("/team",404,"").first.roster(book,token))
+    }
+}
