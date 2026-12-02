@@ -25,6 +25,9 @@ class BookFileServiceInstrumentedTest {
                 book.addClient("=Synthetic", "")
                 val client = book.clients().single()
                 book.addEntry(client.id, "debt", 12345L, "", "Яблоки")
+                val directory = ClientDirectory(book)
+                directory.favorite(client.id,true)
+                directory.setDebtLimit(client.id,20000L)
                 val before = book.exportJson()
                 val json = File(dir, "book.json")
                 val csv = File(dir, "book.csv")
@@ -72,6 +75,19 @@ class BookFileServiceInstrumentedTest {
                 }
                 assertEquals(before, book.exportJson())
                 val vault = RecoveryVault(File(dir, "isolated-points"))
+                // Exercise actual SAF-facing file path and encrypted rollback, not only raw JSON.
+                directory.favorite(client.id,false)
+                directory.setDebtLimit(client.id,0L)
+                val withoutMetadata = book.exportJson()
+                BookFileService.execute(app,FileTask.Import(uri(json),preferences),book,vault)
+                assertEquals(before,book.exportJson())
+                assertEquals(20000L,ClientDirectory(book).debtLimit(client.id))
+                assertTrue(ClientDirectory(book).favorite(client.id))
+                assertEquals(withoutMetadata,vault.readLatest())
+                BookFileService.execute(app,FileTask.RestorePoint(preferences),book,vault)
+                assertEquals(withoutMetadata,book.exportJson())
+                BookFileService.execute(app,FileTask.Import(uri(json),preferences),book,vault)
+                assertEquals(before,book.exportJson())
                 val invalid = File(dir, "invalid.json").apply { writeBytes(byteArrayOf(0xc3.toByte(), 0x28)) }
                 try {
                     BookFileService.execute(app, FileTask.Import(uri(invalid), preferences), book, vault)

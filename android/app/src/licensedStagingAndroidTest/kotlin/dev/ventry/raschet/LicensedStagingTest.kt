@@ -59,7 +59,12 @@ class LicensedStagingTest {
             assertTrue(LicenseManager.permits(context))
             book.addEntry(id,"debt",10000,"","")
             assertEquals(10000L,LedgerStore.balance(book.entriesForClient(id),id))
+            ClientDirectory(book).apply {
+                favorite(id,true)
+                setDebtLimit(id,25000L)
+            }
             val backup=book.exportJson()
+            assertEquals(6,JSONObject(backup).getInt("version"))
             // Real TLS Delivery + the same wire contract as the release, on synthetic data.
             CloudStagingAcceptance.verify(context,book,active.installation,active.refresh)
             assertEquals(backup,book.exportJson())

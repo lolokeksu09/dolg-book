@@ -73,10 +73,10 @@ internal object LedgerWrites {
     }
 
     private fun checkApproval(db: SQLiteDatabase, context: Context, client: String, amount: Long, approval: String) {
-        val directory = ClientDirectory(context)
+        val directory = ClientDirectorySql.get(db, client)
         val balance = LedgerStore.balance(entries(db, client), client)
-        val limit = directory.debtLimit(client)
-        require(!directory.archived(client, balance)) { "Сначала верните клиента из архива." }
+        val limit = directory.debtLimit
+        require(balance != 0L || !directory.archived) { "Сначала верните клиента из архива." }
         val confirmed = DebtApproval.matches(approval, client, balance, limit, amount)
         require(confirmed || approval.isEmpty() || !DebtLimits.requiresConfirmation(limit, balance, amount)) {
             "Остаток или лимит изменился. Откройте форму заново и подтвердите превышение."

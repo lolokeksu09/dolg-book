@@ -2,9 +2,9 @@ package dev.ventry.raschet
 
 import android.database.sqlite.SQLiteDatabase
 
-/** Database v4 contract. Only SQLiteOpenHelper controls the upgrade transaction and version. */
+/** Database v5 contract. Only SQLiteOpenHelper controls the upgrade transaction and version. */
 internal object LedgerSchema {
-    const val VERSION = 4
+    const val VERSION = 5
 
     @JvmStatic fun create(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE clients (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL)")
@@ -12,14 +12,19 @@ internal object LedgerSchema {
         db.execSQL("CREATE INDEX entries_client_seq ON entries(client_id, seq)")
         createCatalog(db)
         FollowUpJournal.create(db)
+        ClientDirectorySql.create(db)
     }
 
     @JvmStatic fun upgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int, legacy: ClientDirectory?) {
-        check(oldVersion in 1..3 && newVersion == VERSION) { "Unsupported migration" }
+        check(oldVersion in 1..4 && newVersion == VERSION) { "Unsupported migration" }
         if (oldVersion == 1) db.execSQL("ALTER TABLE entries ADD COLUMN purchase TEXT NOT NULL DEFAULT ''")
         if (oldVersion <= 2) createCatalog(db)
-        FollowUpJournal.create(db)
-        if (legacy != null) FollowUpJournal.migrate(db, legacy)
+        if (oldVersion <= 3) {
+            FollowUpJournal.create(db)
+            if (legacy != null) FollowUpJournal.migrate(db, legacy)
+        }
+        ClientDirectorySql.create(db)
+        if (legacy != null) ClientDirectorySql.migrate(db, legacy)
     }
 
     private fun createCatalog(db: SQLiteDatabase) {

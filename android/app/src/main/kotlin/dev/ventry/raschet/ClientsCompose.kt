@@ -139,7 +139,7 @@ object ClientsCompose {
                     LaunchedEffect(data, scope, attempt) {
                         try {
                             val result = withContext(Dispatchers.IO) {
-                                val directory = ClientDirectory(application)
+                                val directory = ClientDirectory.snapshot(application)
                                 val scoped = directory.select(data.statuses, scope)
                                 ClientListData(data.snapshot.clients.size, scoped,
                                     scoped.associate { it.client.id to directory.debtLimit(it.client.id) })

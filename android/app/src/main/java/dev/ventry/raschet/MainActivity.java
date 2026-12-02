@@ -114,7 +114,7 @@ public final class MainActivity extends ComponentActivity {
         pendingFiles=bookNavigation.getPendingFiles();
         analyticsViewModel.focus(bookNavigation.getState().getAnalyticsClientId());
         vault=new RecoveryVault(this);
-        directory=new ClientDirectory(this);
+        directory=new ClientDirectory(ledger);
         privacy=new BookPrivacy(this);
         unlocked=!privacy.enabled();
         applyPrivacyFlag();
@@ -305,6 +305,7 @@ public final class MainActivity extends ComponentActivity {
         renderContent(data);
     }
     private void renderContent(BookScreenData data){
+        directory.invalidate();
         page.removeAllViews();
         try {
             var state=bookNavigation.getState();
@@ -516,6 +517,7 @@ public final class MainActivity extends ComponentActivity {
     private void changeClientArchive(String id,boolean archived){
         try{
             directory.archive(id,LedgerStore.balance(ledger.entriesForClient(id),id),!archived);
+            scheduleDirectoryRecovery();
             bookNavigation.clearClient();filters.afterArchive(archived);render();
         }catch(Exception e){message(e.getMessage());}
     }
@@ -558,10 +560,15 @@ public final class MainActivity extends ComponentActivity {
         clientMenuAction(menu,"Поделиться сводкой",()->shareClientSummary(client,amount,overdue));
         clientMenuAction(menu,"Сохранить выписку PDF",()->exportCustomerPdf(id));
         clientMenuAction(menu,directory.favorite(id)?"Убрать из избранного":"В избранное",()->{
-            try{directory.favorite(id,!directory.favorite(id));render();}catch(Exception e){message(e.getMessage());}
+            try{directory.favorite(id,!directory.favorite(id));scheduleDirectoryRecovery();render();}catch(Exception e){message(e.getMessage());}
         });
         if(!archived&&amount==0)clientMenuAction(menu,"В архив",()->changeClientArchive(id,false));
         showDialog("Действия с клиентом",menu,null);
+    }
+    private void scheduleDirectoryRecovery(){
+        // Local metadata is now part of the book. A post-commit scheduling error
+        // must not report a committed metadata update as a failed operation.
+        try{RecoveryScheduler.enqueue(this);}catch(RuntimeException ignored){}
     }
     private String limitSummary(long limit,long balance){
         return "Лимит: "+money(limit)+" · "+(balance>limit?"Превышение "+money(balance-limit):"Доступно "+money(DebtLimits.remaining(limit,balance)));
@@ -574,10 +581,11 @@ public final class MainActivity extends ComponentActivity {
         amount.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         form.addView(formGroup("Лимит задолженности, ₽",amount));
         addButton(form,"Без лимита",false,()->amount.setText(""),1);
-        form.addView(label("Пустое поле отключает лимит. Превышение при новом долге требует подтверждения. Настройка действует на этом устройстве и не переносится с JSON-копией.",13,MUTED,false));
+        form.addView(label("Пустое поле отключает лимит. Превышение при новом долге требует подтверждения. Лимит сохраняется вместе с книгой в новых резервных копиях.",13,MUTED,false));
         showDialog("Лимит задолженности",form,()->{
             String raw=amount.getText().toString().trim();
             directory.setDebtLimit(client.id,raw.isEmpty()?0L:LedgerStore.parseAmount(raw));
+            scheduleDirectoryRecovery();
             return true;
         });
     }
@@ -1986,7 +1994,7 @@ public final class MainActivity extends ComponentActivity {
                 uri,getLocalClassName(),shopName);
         if(task instanceof ClientCommand.FileTask.Import){
             LinearLayout form=stack(12);
-            form.addView(label("Текущие клиенты и операции будут полностью заменены содержимым JSON-файла. Сохраните свою копию перед продолжением.",15,ALERT,false));
+            form.addView(label("Книга и настройки клиентов будут заменены содержимым JSON-файла. В старых копиях настроек клиентов нет. Сохраните свою копию перед продолжением.",15,ALERT,false));
             showDialog("Восстановить книгу?",form,null,()->task);
         }else if(task!=null)submitFile(task);
         else if(!authorized&&result==RESULT_OK)message("Откройте книгу и повторите файловую операцию.");

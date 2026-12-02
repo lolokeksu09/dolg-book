@@ -48,8 +48,8 @@ public class KotlinLedgerWritesTest {
     @Test public void exactApprovalMustBeRevalidatedAtCommit() throws Exception {
         context.deleteDatabase(DB);
         String id=null;
-        ClientDirectory directory=new ClientDirectory(context);
         try(LedgerStore book=new LedgerStore(context,DB)){
+            ClientDirectory directory=new ClientDirectory(book);
             book.addClient("Synthetic","");
             id=book.clients().get(0).id;
             book.addEntry(id,"debt",35000L,"","");
@@ -68,7 +68,6 @@ public class KotlinLedgerWritesTest {
             assertEquals(44000L,LedgerStore.balance(book.entries(),id));
             assertFalse(book.getWritableDatabase().inTransaction());
         }finally{
-            if(id!=null)directory.setDebtLimit(id,0);
             context.deleteDatabase(DB);
         }
     }
