@@ -80,7 +80,8 @@ internal data class DetailData(
     val notices: List<DetailNotice>,
     val drafts: List<DetailDraft>,
     val rows: List<DetailEntry>,
-    val historyCount: Int
+    val historyCount: Int,
+    val intelligence: ClientIntelligence.Profile? = null
 )
 internal data class DetailActions(
     val back: () -> Unit, val more: (Boolean) -> Unit, val debt: () -> Unit,
@@ -137,7 +138,11 @@ internal fun detailProjection(
     val rows = statement.select(filter).map { entry ->
         DetailEntry(entry, PeriodReport.dateOf(entry, zone), entry.id in statement.canceled, statement.remaining[entry.id])
     }
-    return DetailData(status, archived, notices.toList(), pending, rows, statement.entries.size)
+    val promiseStatuses = PromiseHistory.project(snapshot.snapshot, snapshot.today, zone)
+        .filter { it.record.clientId == id }.map { it.status }
+    val intelligence = ClientIntelligence.analyze(all.filter { it.clientId == id },
+        statement.canceled, statement.remaining, promiseStatuses, snapshot.today, zone, status.overdue > 0L)
+    return DetailData(status, archived, notices.toList(), pending, rows, statement.entries.size, intelligence)
 }
 
 object ClientDetailCompose {
@@ -255,6 +260,9 @@ internal fun ClientDetailContent(model: DetailData, filter: String, initialLimit
             actions.analytics?.let { open ->
                 item("analytics") { LedgerMetric("Статистика клиента", "Долги, оплаты и динамика по периодам", action = open) }
             }
+            model.intelligence?.let { profile ->
+                item("intelligence") { ClientIntelligencePanel(profile, client.id) }
+            }
             items(model.drafts, key = { "draft-" + it.kind }) { draft ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = if (draft.kind == "debt") actions.debt else actions.payment)
                     .padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -286,6 +294,36 @@ internal fun ClientDetailContent(model: DetailData, filter: String, initialLimit
                 OutlinedButton(onClick = { visibleLimit = minOf(100000, visibleLimit + 80); actions.limit(visibleLimit) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Показать ещё операции") }
             }
+        }
+    }
+}
+
+@Composable
+private fun ClientIntelligencePanel(profile: ClientIntelligence.Profile, clientId: String) {
+    var expanded by remember(clientId) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("client-intelligence-toggle")) {
+            Text(if (expanded) "Скрыть профиль клиента" else "Платёжный профиль")
+        }
+        if (expanded) {
+            Text("Записей долга за 30 дней: " + profile.debts30Days, color = ink)
+            val average = profile.averageDays
+            Text(if (average == null) "Средний срок погашения: нет данных"
+                else "Средний срок погашения: " + average + " дн. · записей: " + profile.settledSample, color = ink)
+            val percent = profile.timelyPercent
+            Text(if (percent == null) "Обещания: нет оценённых"
+                else "В срок: " + profile.timelyPromises + " из " + profile.evaluatedPromises + " · " + percent + "%",
+                color = ink)
+            HorizontalDivider(color = line)
+            val reference = profile.suggestedLimit
+            Text(when {
+                profile.overdue -> "Ориентир лимита недоступен: есть просрочка"
+                reference == null -> "Ориентир лимита: нужно не менее 3 погашенных записей"
+                else -> "Исторический ориентир лимита: " + rubles(reference)
+            }, color = if (profile.overdue) amber else ink, fontWeight = FontWeight.Medium)
+            Text("По действующим записям и завершённым обещаниям. Ориентир — медиана погашенных долгов, не прогноз и не автоматический лимит. Некорректные даты исключены.", color = dim, fontSize = 12.sp)
         }
     }
 }
