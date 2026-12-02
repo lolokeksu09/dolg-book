@@ -28,7 +28,7 @@ internal class SharedBookApplyCoordinator(private val ledger:LedgerStore,private
     }
     private fun priorMarker(marker:SharedBookOutbox.ApplyIntent?,value:SharedBookOutbox.ApplyIntent):Boolean =
         marker==null || (marker.operation!=value.operation &&
-            marker.after.state.epoch==value.before.state.epoch &&
+            marker.after.state.epoch<=value.before.state.epoch &&
             marker.after.state.revision<=value.before.state.revision)
 
     private fun mark(db:SQLiteDatabase,id:SharedBookOutbox.Identity,value:SharedBookOutbox.ApplyIntent) {

@@ -127,6 +127,20 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
     }
     fun intent(id:Identity):ApplyIntent?=tx { intent(it,id) }
 
+    /** Only after authenticated unchanged-content epoch handoff and durable key storage.
+     * Financial rows are not touched. Dirty local edits remain dirty against the same fingerprint.
+     * The caller must serialize this with all runtime jobs and lifecycle operations. */
+    fun advanceUnchangedEpoch(id:Identity,before:Baseline,target:State):Boolean=tx { db ->
+        require(target.epoch>before.state.epoch && target.revision>before.state.revision)
+        if(intent(db,id)!=null||hasPending(db,id)||state(db,id)!=before.state||baseline(db,id)!=before)
+            return@tx false
+        check(db.update("state",ContentValues().apply{
+            put("epoch",target.epoch);put("revision",target.revision)
+        },"id=?",arrayOf(id.id))==1)
+        putBaseline(db,id,Baseline(target,before.fingerprint))
+        true
+    }
+
     /** Persist intent before touching financial data; it blocks all new uploads. */
     fun prepareRemote(id:Identity,value:ApplyIntent)=tx { db ->
         check(state(db,id)==value.before.state && baseline(db,id)==value.before && !hasPending(db,id))

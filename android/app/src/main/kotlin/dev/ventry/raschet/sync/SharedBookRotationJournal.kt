@@ -72,6 +72,15 @@ internal class SharedBookRotationJournal(context:Context){
             }
         }
     }
+    /** Only after the new epoch is durable. Keep staged and historical secrets
+     * for explicit lifecycle cleanup; remove just the completed request. */
+    fun clearCommitted(id:SharedBookOutbox.Identity,plan:SharedBookRotationFrame.Plan)=synchronized(lock){
+        val current=read(id)?:return@synchronized
+        check(current.binding==plan.binding&&current.revoke==plan.revoke&&current.bytes().contentEquals(plan.bytes()))
+        val target=file(id)
+        target.delete()
+        check(!exists(target)){"Completed rotation record could not be removed."}
+    }
     fun secret(id:SharedBookOutbox.Identity,plan:SharedBookRotationFrame.Plan)=
         vault.read(secretId(id,plan.binding))
 }
