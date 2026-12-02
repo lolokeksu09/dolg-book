@@ -51,6 +51,8 @@ internal class SharedBookRotationJournal(context:Context){
         }catch(e:Exception){target.failWrite(output);throw e}
         Unit
     }
+    /** Presence alone freezes normal sync, including corrupt/incomplete records. */
+    fun hasRequest(id:SharedBookOutbox.Identity):Boolean=synchronized(lock){exists(file(id))}
     fun read(id:SharedBookOutbox.Identity):SharedBookRotationFrame.Plan?=synchronized(lock){
         val target=file(id)
         if(!exists(target))return@synchronized null

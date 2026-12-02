@@ -13,7 +13,7 @@ import dev.ventry.raschet.sync.SharedBookTeamHttp.Result
 import dev.ventry.raschet.sync.SharedBookTeamHttp.Role
 
 /** Screen state only. The runtime enrollment owner must provide a repository. */
-internal class SharedBookTeamViewModel(private val repository:SharedBookTeamRepository):ViewModel(){
+internal class SharedBookTeamViewModel(private val repository:SharedBookTeamOperations):ViewModel(){
     sealed interface Action {
         data class Change(val value:SharedBookTeamHttp.Change):Action
         data class Cancel(val transfer:UUID):Action

@@ -28,7 +28,7 @@ internal class SharedBookBackgroundCycle(
     /** Never poll inside a cycle; at most one HTTPS request. Run off the main thread.
      * Cancellation is checked at phase boundaries. Once financial commit starts,
      * journal finalization must finish; no interruption inside a SQLite transaction. */
-    fun run(id:SharedBookOutbox.Identity,enabled:()->Boolean,stopped:()->Boolean):Result=synchronized(cycleLock) {
+    fun run(id:SharedBookOutbox.Identity,enabled:()->Boolean,stopped:()->Boolean,allowUpload:Boolean=true):Result=synchronized(cycleLock) {
         fun halt():Result?=when {
             !enabled() -> Result.DISABLED
             stopped() -> Result.STOPPED
@@ -40,8 +40,17 @@ internal class SharedBookBackgroundCycle(
         catch(_:IllegalStateException) { return@synchronized Result.NEEDS_REVIEW }
         halt()?.let { return@synchronized it }
         if(outbox.baseline(id)==null) return@synchronized Result.NOT_ENROLLED
-        val capture=try { SharedBookLocalCapture(ledger,outbox,vault).capture(id) }
-            catch(_:IllegalArgumentException) { return@synchronized Result.NEEDS_REVIEW }
+        val capture=try {
+            if(allowUpload) SharedBookLocalCapture(ledger,outbox,vault).capture(id)
+            else {
+                // A demoted device must retain unsent work, never transmit or replace it.
+                val baseline=outbox.baseline(id) ?:return@synchronized Result.NOT_ENROLLED
+                if(outbox.pending(id)!=null ||
+                    SharedBookGuardedApply.fingerprint(ledger)!=baseline.fingerprint)
+                    return@synchronized Result.NEEDS_REVIEW
+                SharedBookLocalCapture.Result.CLEAN
+            }
+        } catch(_:IllegalArgumentException) { return@synchronized Result.NEEDS_REVIEW }
         halt()?.let { return@synchronized it }
         when(capture) {
             SharedBookLocalCapture.Result.QUEUED,SharedBookLocalCapture.Result.PENDING -> {
