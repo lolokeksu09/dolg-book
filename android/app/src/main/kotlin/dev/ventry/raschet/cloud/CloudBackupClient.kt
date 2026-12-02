@@ -16,13 +16,29 @@ import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 internal data class CloudSlot(val slot:Int,val version:String,val size:Int,val sha256:String,val savedAt:OffsetDateTime)
+/** Production entry point. The origin and TLS policy are not configurable at runtime. */
 internal object CloudBackupClient {
     private const val ORIGIN="https://license.ventrylab.top"
-    private const val META_MAX=8192
+    private val protocol=CloudBackupProtocol { path ->
+        require(BuildConfig.LICENSE_PUBLIC_PROFILE && BuildConfig.LICENSE_ORIGIN==ORIGIN &&
+            BuildConfig.LICENSE_CA_DER.isEmpty()){"Облачные копии доступны только в лицензируемой версии."}
+        URL(ORIGIN+"/api/v1/backups/"+path).openConnection() as HttpsURLConnection
+    }
+    fun list(context:Context,credential:CloudCredential=LicenseManager.cloudCredential(context)):List<CloudSlot> =
+        protocol.list(credential)
+    fun put(context:Context,slot:Int,expected:String?,data:ByteArray,credential:CloudCredential=LicenseManager.cloudCredential(context)):CloudSlot =
+        protocol.put(slot,expected,data,credential)
+    fun read(context:Context,slot:Int,version:String,size:Int,sha256:String):ByteArray =
+        protocol.read(slot,version,size,sha256,LicenseManager.cloudCredential(context))
+}
+
+/** Shared wire contract. The isolated instrumentation test supplies its own loopback TLS connection;
+ * application callers use CloudBackupClient exclusively. No release endpoint override. */
+internal class CloudBackupProtocol(private val openConnection:(String)->HttpsURLConnection) {
+    private val metaMax=8192
     private data class Reply(val bytes:ByteArray,val hash:String?)
-    private fun call(context:Context,path:String,body:ByteArray=byteArrayOf(),headers:Map<String,String> = emptyMap(),limit:Int=META_MAX,credential:CloudCredential=LicenseManager.cloudCredential(context)):Reply{
-        require(BuildConfig.LICENSE_PUBLIC_PROFILE && BuildConfig.LICENSE_ORIGIN==ORIGIN){"Облачные копии доступны только в лицензируемой версии."}
-        val connection=URL(ORIGIN+"/api/v1/backups/"+path).openConnection() as HttpsURLConnection
+    private fun call(path:String,body:ByteArray=byteArrayOf(),headers:Map<String,String> = emptyMap(),limit:Int=metaMax,credential:CloudCredential):Reply{
+        val connection=openConnection(path)
         try{
             connection.instanceFollowRedirects=false
             connection.connectTimeout=8000
@@ -73,25 +89,25 @@ internal object CloudBackupClient {
         return CloudSlot(slot,version,size,hash,OffsetDateTime.parse(j.getString("saved_at")))
     }
     private fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).hex()
-    fun list(context:Context,credential:CloudCredential=LicenseManager.cloudCredential(context)):List<CloudSlot>{
-        val j=JSONArray(call(context,"list",credential=credential).bytes.toString(Charsets.UTF_8))
+    fun list(credential:CloudCredential):List<CloudSlot>{
+        val j=JSONArray(call("list",credential=credential).bytes.toString(Charsets.UTF_8))
         require(j.length()<=3)
         val items=(0 until j.length()).map{parse(j.getJSONObject(it))}
         require(items.map{it.slot}.distinct().size==items.size)
         return items.sortedBy{it.slot}
     }
-    fun put(context:Context,slot:Int,expected:String?,data:ByteArray,credential:CloudCredential=LicenseManager.cloudCredential(context)):CloudSlot{
+    fun put(slot:Int,expected:String?,data:ByteArray,credential:CloudCredential):CloudSlot{
         require(slot in 1..3 && data.size in 49..CloudCipher.MAX)
         val version=UUID.randomUUID().toString()
-        val reply=call(context,"$slot/put",data,mapOf("Content-Type" to "application/octet-stream",
+        val reply=call("$slot/put",data,mapOf("Content-Type" to "application/octet-stream",
             "X-Ventry-Backup-Version" to version,"X-Ventry-Backup-Expected" to (expected?.uuid()?:"empty")),credential=credential)
         val saved=parse(JSONObject(reply.bytes.toString(Charsets.UTF_8)))
         require(saved.slot==slot && saved.version==version && saved.size==data.size && saved.sha256==hash(data)){"Ответ записи копии не совпадает. Обновите список."}
         return saved
     }
-    fun read(context:Context,slot:Int,version:String,size:Int,sha256:String):ByteArray{
+    fun read(slot:Int,version:String,size:Int,sha256:String,credential:CloudCredential):ByteArray{
         require(slot in 1..3 && size in 49..CloudCipher.MAX)
-        val reply=call(context,"$slot/read",headers=mapOf("X-Ventry-Backup-Version" to version.uuid()),limit=CloudCipher.MAX)
+        val reply=call("$slot/read",headers=mapOf("X-Ventry-Backup-Version" to version.uuid()),limit=CloudCipher.MAX,credential=credential)
         require(reply.bytes.size==size && reply.hash==sha256 && hash(reply.bytes)==sha256){"Целостность облачной копии не подтверждена."}
         return reply.bytes
     }

@@ -60,6 +60,9 @@ class LicensedStagingTest {
             book.addEntry(id,"debt",10000,"","")
             assertEquals(10000L,LedgerStore.balance(book.entriesForClient(id),id))
             val backup=book.exportJson()
+            // Real TLS Delivery + the same wire contract as the release, on synthetic data.
+            CloudStagingAcceptance.verify(context,book,active.installation,active.refresh)
+            assertEquals(backup,book.exportJson())
             // A typo or an invalid replacement must not destroy valid access.
             compose.onNodeWithTag("license_code").performTextInput("0".repeat(64))
             compose.onNodeWithTag("license_activate").performScrollTo().performClick()
