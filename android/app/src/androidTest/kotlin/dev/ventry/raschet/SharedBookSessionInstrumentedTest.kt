@@ -57,6 +57,11 @@ class SharedBookSessionInstrumentedTest {
                         SharedBookCipher.Binding(id.book,1,UUID.randomUUID(),0))}
                         finally{canonical.fill(0)}
                     var enabled=true
+                    val installation=UUID.randomUUID()
+                    val subscription=UUID.randomUUID()
+                    var licenseIdentity:dev.ventry.raschet.license.LicenseManager.SharedIdentity?=
+                        dev.ventry.raschet.license.LicenseManager.SharedIdentity(installation.toString(),subscription.toString(),true)
+                    val license=SharedBookLicenseGate(SharedBookLicenseGate.Binding(id.book,id.device,installation,subscription)){licenseIdentity}
                     var role="reader"
                     var status=200
                     var selfCalls=0
@@ -73,7 +78,7 @@ class SharedBookSessionInstrumentedTest {
                         Wire(path,200,envelope,"application/octet-stream",
                             mapOf("X-Book-Revision" to "1","X-Key-Epoch" to "1")).also{lastWire=it}
                     }
-                    SharedBookSession(app,ledger,out,id,vault,http,team,RecoveryVault(root)){enabled}.use{session->
+                    SharedBookSession(app,ledger,out,id,vault,http,team,RecoveryVault(root),license){enabled}.use{session->
                         denied{ledger.addClient("Before refresh","")}
                         assertEquals(SharedBookBackgroundCycle.Result.UNCHANGED,session.sync())
                         assertEquals("GET",lastWire!!.requestMethod)
@@ -94,6 +99,26 @@ class SharedBookSessionInstrumentedTest {
                         assertEquals(SharedBookBackgroundCycle.Result.RETRY,session.sync())
                         denied{ledger.addClient("No authority","")}
                         status=200
+                        assertTrue(session.refreshAccess() is SharedBookTeamHttp.Result.Ok)
+                        val verified=checkNotNull(licenseIdentity)
+                        licenseIdentity=verified.copy(active=false)
+                        // Matching expired license does not erase the local book or role.
+                        assertTrue(session.refreshAccess() is SharedBookTeamHttp.Result.Ok)
+                        assertEquals(SharedBookBackgroundCycle.Result.LICENSE_PAUSED,session.sync())
+                        assertEquals(dirty,ledger.exportJson())
+                        assertNull(out.pending(id))
+                        assertEquals(1,snapshotCalls)
+                        licenseIdentity=verified.copy(subscription=UUID.randomUUID().toString())
+                        val priorCalls=selfCalls
+                        assertEquals(SharedBookBackgroundCycle.Result.LICENSE_PAUSED,session.sync())
+                        assertEquals(priorCalls,selfCalls)
+                        denied{ledger.addClient("Changed subscription","")}
+                        assertTrue(session.refreshAccess() is SharedBookTeamHttp.Result.Failed)
+                        assertEquals(priorCalls,selfCalls)
+                        licenseIdentity=null
+                        assertEquals(SharedBookBackgroundCycle.Result.LICENSE_PAUSED,session.sync())
+                        assertEquals(priorCalls,selfCalls)
+                        licenseIdentity=verified
                         assertTrue(session.refreshAccess() is SharedBookTeamHttp.Result.Ok)
                         enabled=false
                         denied{ledger.addClient("Disabled","")}

@@ -54,6 +54,7 @@ internal fun SharedBookControlScreen(state:SharedBookControlViewModel.State,sync
             SharedBookBackgroundCycle.Result.NOT_ENROLLED->"Устройство не подключено"
             SharedBookBackgroundCycle.Result.DISABLED->"Синхронизация отключена"
             SharedBookBackgroundCycle.Result.STOPPED->"Синхронизация остановлена"
+            SharedBookBackgroundCycle.Result.LICENSE_PAUSED->"Проверьте лицензию. Отправка приостановлена; локальные изменения сохранены."
         },style=MaterialTheme.typography.titleMedium)
         Button(onClick=onSync,enabled=!busy&&state.preview==null,modifier=Modifier.fillMaxWidth()){Text("Синхронизировать")}
         OutlinedButton(onClick=onAccess,enabled=!busy&&state.preview==null,modifier=Modifier.fillMaxWidth()){Text("Проверить права доступа")}

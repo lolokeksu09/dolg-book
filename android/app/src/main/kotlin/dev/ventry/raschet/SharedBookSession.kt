@@ -22,7 +22,7 @@ internal class SharedBookSession(
     context:Context,private val ledger:LedgerStore,private val outbox:SharedBookOutbox,
     private val id:SharedBookOutbox.Identity,private val vault:SharedBookSecretVault,
     private val http:SharedBookHttp,private val teamHttp:SharedBookTeamHttp,
-    private val recovery:RecoveryVault,private val enabled:()->Boolean
+    private val recovery:RecoveryVault,private val license:SharedBookLicenseGate,private val enabled:()->Boolean
 ):SharedBookTeamOperations,AutoCloseable {
     private val repository=SharedBookTeamRepository(id,outbox,vault,teamHttp)
     private val authority=SharedBookWriteAuthority(id,outbox,repository,allowed={normal()})
@@ -35,10 +35,15 @@ internal class SharedBookSession(
     data class SyncState(val running:Boolean=false,val result:SharedBookBackgroundCycle.Result?=null)
     private val mutableSync=MutableStateFlow(SyncState())
     val syncState=mutableSync.asStateFlow()
-    init { ledger.bindSharedWriteAuthority(authority) }
+    init {
+        require(license.matches(id)){"Shared book license binding mismatch."}
+        ledger.bindSharedWriteAuthority(authority)
+    }
 
     private fun available()=!closed&&enabled()
-    private fun normal()=available()&&!journal.hasRequest(id)
+    private fun licensed()=available()&&license.mode()!=SharedBookLicenseGate.Mode.UNVERIFIED
+    private fun activeLicense()=licensed()&&license.mode()==SharedBookLicenseGate.Mode.ACTIVE
+    private fun normal()=licensed()&&!journal.hasRequest(id)
     // Drain already-started facade writes before invalidating permission;
     // release ledger monitor before any network call.
     private fun freeze()=synchronized(ledger){authority.invalidate()}
@@ -75,6 +80,7 @@ internal class SharedBookSession(
     private fun syncInternal(stopped:()->Boolean):SharedBookBackgroundCycle.Result=synchronized(lock){
         freeze()
         if(!available())return@synchronized SharedBookBackgroundCycle.Result.DISABLED
+        if(!licensed())return@synchronized SharedBookBackgroundCycle.Result.LICENSE_PAUSED
         if(journal.hasRequest(id))return@synchronized SharedBookBackgroundCycle.Result.NEEDS_REVIEW
         if(stopped())return@synchronized SharedBookBackgroundCycle.Result.STOPPED
         try{
@@ -89,7 +95,7 @@ internal class SharedBookSession(
                 }
             }
             SharedBookBackgroundCycle(ledger,outbox,vault,http,recovery).run(id,
-                {normal()},stopped,self.role!=Role.READER)
+                {normal()},stopped,self.role!=Role.READER,{activeLicense()})
         }catch(_:Exception){SharedBookBackgroundCycle.Result.NEEDS_REVIEW}
     }
 
@@ -100,11 +106,11 @@ internal class SharedBookSession(
     }
     override fun change(value:SharedBookTeamHttp.Change):Result<Unit> = synchronized(lock){
         freeze()
-        guarded{if(!normal())Result.Failed(Error.DENIED) else {recover();repository.change(value)}}
+        guarded{if(!normal()||!activeLicense())Result.Failed(Error.DENIED) else {recover();if(activeLicense())repository.change(value) else Result.Failed(Error.DENIED)}}
     }
     override fun cancel(transfer:UUID):Result<Unit> = synchronized(lock){
         freeze()
-        guarded{if(!normal())Result.Failed(Error.DENIED) else {recover();repository.cancel(transfer)}}
+        guarded{if(!normal())Result.Failed(Error.DENIED) else {recover();if(normal())repository.cancel(transfer) else Result.Failed(Error.DENIED)}}
     }
 
     fun reviewConflict():SharedBookConflictResolver.Result=synchronized(lock){
@@ -118,7 +124,7 @@ internal class SharedBookSession(
     fun confirmConflict(review:SharedBookConflictResolver.Result.Ready):Result<IntArray> = synchronized(lock){
         freeze()
         guarded{
-            if(!normal()||review.id!=id)return@guarded Result.Failed(Error.DENIED)
+            if(!normal()||!activeLicense()||review.id!=id)return@guarded Result.Failed(Error.DENIED)
             recover()
             val self=when(val r=repository.currentSelf()){
                 is Result.Ok->r.value
@@ -127,6 +133,7 @@ internal class SharedBookSession(
             if(self.role==Role.READER||self.revision!=review.remoteBinding.acceptedRevision)
                 return@guarded Result.Failed(Error.CONFLICT)
             if(!normal())return@guarded Result.Failed(Error.DENIED)
+            if(!activeLicense())return@guarded Result.Failed(Error.DENIED)
             Result.Ok(conflict.confirm(review,recovery))
         }
     }
@@ -136,6 +143,7 @@ internal class SharedBookSession(
         guarded{
             if(!normal())return@guarded Result.Failed(Error.DENIED)
             recover()
+            if(!activeLicense())return@guarded Result.Failed(Error.DENIED)
             val canonical=SharedBookGuardedApply.captureBytes(ledger)
             try{rotation.prepare(id,canonical,signing,recipients,revoke)}
             finally{canonical.fill(0)}
@@ -143,12 +151,12 @@ internal class SharedBookSession(
     }
     fun submitRotation():SharedBookHttp.Upload=synchronized(lock){
         freeze()
-        if(!available()||!journal.hasRequest(id))SharedBookHttp.Upload.AccessDenied
+        if(!activeLicense()||!journal.hasRequest(id))SharedBookHttp.Upload.AccessDenied
         else rotation.submit(id)
     }
     fun finishOwnerRotation():Result<SharedBookOutbox.State> = synchronized(lock){
         freeze()
-        guarded{if(!available()||!journal.hasRequest(id))Result.Failed(Error.DENIED) else handoff.owner(id)}
+        guarded{if(!licensed()||!journal.hasRequest(id))Result.Failed(Error.DENIED) else handoff.owner(id)}
     }
     fun receiveRotation(owner:UUID,trustedOwner:PublicKey,recipient:KeyPair):Result<SharedBookOutbox.State> = synchronized(lock){
         freeze()
