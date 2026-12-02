@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
  * No backup, license, or recovery passphrase is reused. Never silently replace an enrolled epoch.
  */
 internal class SharedBookSecretVault(context: Context, private val purpose:Purpose=Purpose.ACTIVE) {
-    enum class Purpose(val namespace:String) { ACTIVE("shared-book-v1"), ENROLLMENT("shared-book-enrollment-v1") }
+    enum class Purpose(val namespace:String) { ACTIVE("shared-book-v1"), ENROLLMENT("shared-book-enrollment-v1"), ROTATION_OWNER("shared-book-rotation-owner-v1"), ROTATION_RECEIVED("shared-book-rotation-received-v1") }
     private val root = File(context.noBackupFilesDir, purpose.namespace)
 
     data class Identity(val book: UUID, val device: UUID, val epoch: Long) {
@@ -36,7 +36,12 @@ internal class SharedBookSecretVault(context: Context, private val purpose:Purpo
         private const val SIZE = 12 + 64 + 16
     }
 
-    private fun alias(id: Identity) = (if(purpose==Purpose.ACTIVE) "raschet.shared-book.v1." else "raschet.shared-book.enrollment.v1.") + id.suffix
+    private fun alias(id: Identity) = (when(purpose) {
+        Purpose.ACTIVE -> "raschet.shared-book.v1."
+        Purpose.ENROLLMENT -> "raschet.shared-book.enrollment.v1."
+        Purpose.ROTATION_OWNER -> "raschet.shared-book.rotation.owner.v1."
+        Purpose.ROTATION_RECEIVED -> "raschet.shared-book.rotation.received.v1."
+    }) + id.suffix
     private fun file(id: Identity) = AtomicFile(File(root, id.suffix + ".bin"))
     private fun exists(file: AtomicFile) = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
 
