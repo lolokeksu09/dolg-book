@@ -30,9 +30,22 @@ test('Native SQLite ledger implements balances, reversals and atomic JSON restor
   const json=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerJson.kt');
   assert.ok(json.includes('amountDigits.matches(rawAmount.toString())'));
   assert.ok(json.includes('db.beginTransaction()') && json.includes('db.setTransactionSuccessful()') && json.includes('db.endTransaction()'));
-  assert.ok(store.includes('LedgerJson.restore(writableDatabase, source)'));
+  assert.ok(store.includes('LedgerJson.restore(restoreDatabase(), source)'));
   const writes=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerWrites.kt');
   for(const guard of ['db.beginTransaction()', 'db.setTransactionSuccessful()', 'db.endTransaction()', 'LedgerStore.MAX_AMOUNT - available', 'type != "payment" || amount <= available', 'LicenseManager.requireNewDebt(app)']) assert.ok(writes.includes(guard),'Missing '+guard);
+});
+
+test('shared financial writes cannot bypass the guarded database facade',()=>{
+  const store=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerStore.kt');
+  const directory=read('android/app/src/main/java/dev/ventry/raschet/ClientDirectory.java');
+  assert.match(store,/private fun userWriteDatabase\(\):SQLiteDatabase\s*\{\s*sharedWriteAuthority\?\.requireWrite\(\)\s*return writableDatabase\s*\}/);
+  assert.match(store,/private fun restoreDatabase\(\):SQLiteDatabase\s*\{\s*check\(sharedWriteAuthority==null\)/);
+  for(const match of store.matchAll(/\b(?:LedgerWrites|LedgerCorrections|LedgerCatalogSql|ClientDirectorySql)\.(?:saveFollowUp|save|saveRecord|insertClient|checkedClient|editClient|recordDatedDebt|recordCheckedDebt|recordCheckedPayment|recordCheckedPurchase|addEntry|addDraftPayment|reverse|correct|setFavorite|setArchived|setDebtLimit)\(([^,\n]+)/g)){
+    assert.equal(match[1].trim(),'userWriteDatabase()',match[0]);
+  }
+  for(const method of ['setClientFavorite','setClientArchived','setClientDebtLimit'])
+    assert.ok(directory.includes('writable().'+method+'('),'Missing guarded directory path '+method);
+  assert.ok(!directory.includes('writable().getWritableDatabase()'));
 });
 
 test('No automatic off-device backup of financial data',()=>{
@@ -96,7 +109,7 @@ test('catalog data stays portable and real editing/picking is routed to the repo
   const service=read('android/app/src/main/kotlin/dev/ventry/raschet/ClientWriteService.kt');
   const schema=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerSchema.kt');
   assert.ok(schema.includes('CREATE TABLE products'));
-  assert.ok(store.includes('LedgerCatalogSql.save(writableDatabase, product)'));
+  assert.ok(store.includes('LedgerCatalogSql.save(userWriteDatabase(), product)'));
   const json=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerJson.kt');
   assert.ok(json.includes('for (product in catalog)'));
   assert.ok(json.includes('version = 4'));
@@ -327,7 +340,7 @@ test('all new debt forms check the local client credit limit before storing debt
   assert.ok(approval.includes('DebtLimits.requireConsent(limit, balance, amount, confirmed)'));
   assert.ok(purchase.includes('checkApproval(db, context, client, purchase.total, command.approval)'));
   assert.ok(purchase.includes('return transaction(db)'));
-  assert.ok(store.includes('LedgerWrites.recordCheckedPurchase(writableDatabase'));
+  assert.ok(store.includes('LedgerWrites.recordCheckedPurchase(userWriteDatabase()'));
   assert.ok(ui.includes('consent.setChecked(false)'));
 });
 
@@ -354,7 +367,7 @@ test('collection workspace is separate from chronological book and uses a read-o
   const store=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerStore.kt');
   const writes=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerWrites.kt');
   assert.ok(writes.includes('FollowUpJournal.save(db, command.clientId,'));
-  assert.ok(store.includes('LedgerWrites.saveFollowUp(writableDatabase'));
+  assert.ok(store.includes('LedgerWrites.saveFollowUp(userWriteDatabase()'));
   assert.ok(!ui.includes('directory.setFollowUp(person.id'));
   assert.ok(ui.includes('fromCollections?WriteDestination.COLLECTIONS:WriteDestination.DETAIL'));
   assert.ok(ui.includes('bookNavigation.onWrite(receipt.getDestination(),receipt.getClientId())'));
@@ -444,7 +457,7 @@ test('correction and reversal previews use the same balance guard and exact sele
  assert.ok(ui.includes('Остаток после отмены: '));
  const corrections=read('android/app/src/main/kotlin/dev/ventry/raschet/LedgerCorrections.kt');
  assert.ok(corrections.includes('correctedBalance(LedgerStore.balance(all, clientId), last, amount)'));
- assert.ok(store.includes('LedgerCorrections.correct(writableDatabase'));
+ assert.ok(store.includes('LedgerCorrections.correct(userWriteDatabase()'));
 });
 
 test('financial commands revalidate consent and preserve existing transactional write guards',()=>{
@@ -458,7 +471,7 @@ test('financial commands revalidate consent and preserve existing transactional 
   assert.ok(writes.includes('DebtLimits.requireConsent('));
   assert.ok(debt.includes('datedDebt(db, app, client,'));
   assert.ok(debt.includes('checkApproval(db, context, client, command.amount, command.approval)'));
-  assert.ok(store.includes('LedgerWrites.recordCheckedDebt(writableDatabase'));
+  assert.ok(store.includes('LedgerWrites.recordCheckedDebt(userWriteDatabase()'));
   assert.ok(repository.includes('store.recordCheckedDebt(command, context)'));
   assert.ok(repository.includes('store.recordCheckedPayment(command)'));
   assert.ok(service.includes('drafts.get(clientId, kind)?.id == id'));
