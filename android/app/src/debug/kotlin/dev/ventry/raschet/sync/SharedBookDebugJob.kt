@@ -19,7 +19,7 @@ internal object SharedBookDebugJobs{
     @Synchronized fun attach(context:Context,session:SharedBookSession,allowMetered:Boolean=false):AutoCloseable{
         check(binding==null){"Debug sync session already installed."}
         val app=context.applicationContext
-        val scheduler=app.getSystemService(JobScheduler::class.java)
+        val scheduler=checkNotNull(app.getSystemService(JobScheduler::class.java))
         val current=Binding(session,scheduler,ComponentName(app,SharedBookDebugJob::class.java),allowMetered)
         binding=current
         return AutoCloseable{
@@ -37,7 +37,7 @@ internal object SharedBookDebugJobs{
         val b=binding?:return false
         if(!b.active.get())return false
         val id=if(periodic)SharedBookJobPlan.PERIODIC_ID else SharedBookJobPlan.CHANGE_ID
-        if(b.scheduler.getPendingJob(id)!=null)return true
+        b.scheduler.getPendingJob(id)?.let{return it.service==b.component&&!it.isPersisted}
         return b.scheduler.schedule(SharedBookJobPlan.build(b.component,periodic,b.metered,persisted=false))==JobScheduler.RESULT_SUCCESS
     }
     @Synchronized fun enabled()=binding?.active?.get()==true

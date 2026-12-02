@@ -100,6 +100,19 @@ class SharedBookSessionInstrumentedTest {
                         val beforeCalls=selfCalls
                         assertEquals(SharedBookBackgroundCycle.Result.DISABLED,session.sync())
                         assertEquals(beforeCalls,selfCalls)
+                        // Real platform registration/scheduling, isolated disabled session.
+                        val scheduler=checkNotNull(app.getSystemService(android.app.job.JobScheduler::class.java))
+                        SharedBookDebugJobs.attach(app,session).use {
+                            assertTrue(SharedBookDebugJobs.schedule(periodic=true))
+                            assertTrue(SharedBookDebugJobs.schedule(periodic=true))
+                            val scheduled=checkNotNull(scheduler.getPendingJob(SharedBookJobPlan.PERIODIC_ID))
+                            assertTrue(scheduled.isPeriodic)
+                            assertFalse(scheduled.isPersisted)
+                            assertEquals(SharedBookJobPlan.INTERVAL,scheduled.intervalMillis)
+                            assertEquals(android.app.job.JobInfo.NETWORK_TYPE_UNMETERED,scheduled.networkType)
+                        }
+                        assertNull(scheduler.getPendingJob(SharedBookJobPlan.PERIODIC_ID))
+                        assertNull(scheduler.getPendingJob(SharedBookJobPlan.CHANGE_ID))
                         enabled=true
                         assertTrue(session.refreshAccess() is SharedBookTeamHttp.Result.Ok)
                     }
