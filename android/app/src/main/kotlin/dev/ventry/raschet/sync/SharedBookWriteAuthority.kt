@@ -16,6 +16,7 @@ internal class SharedBookWriteAuthority(
     private val id:SharedBookOutbox.Identity,
     private val outbox:SharedBookOutbox,
     private val repository:SharedBookTeamRepository,
+    private val allowed:()->Boolean = {true},
     private val clock:()->Long = SystemClock::elapsedRealtime
 ) {
     companion object { const val MAX_AGE_MS=60_000L }
@@ -32,7 +33,7 @@ internal class SharedBookWriteAuthority(
         val started=clock()
         val r=try{repository.currentSelf()}catch(_:Exception){Result.Failed(Error.INVALID)}
         synchronized(this){
-            if(request!=generation)return Result.Failed(Error.CONFLICT)
+            if(request!=generation||!allowed())return Result.Failed(Error.CONFLICT)
             if(r is Result.Ok){
                 val self=r.value
                 val state=outbox.state(id)
@@ -51,7 +52,7 @@ internal class SharedBookWriteAuthority(
         val g=grant?:throw Denied()
         val now=clock()
         val state=outbox.state(id)
-        if(g.role==Role.READER||now>=g.expires||now<g.expires-MAX_AGE_MS||
+        if(!allowed()||g.role==Role.READER||now>=g.expires||now<g.expires-MAX_AGE_MS||
             state==null||state.epoch!=g.epoch||outbox.intent(id)!=null)throw Denied()
     }
 }

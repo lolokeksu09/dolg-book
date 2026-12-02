@@ -23,7 +23,7 @@ internal class SharedBookSession(
     private val recovery:RecoveryVault,private val enabled:()->Boolean
 ):SharedBookTeamOperations,AutoCloseable {
     private val repository=SharedBookTeamRepository(id,outbox,vault,teamHttp)
-    private val authority=SharedBookWriteAuthority(id,outbox,repository)
+    private val authority=SharedBookWriteAuthority(id,outbox,repository,allowed={normal()})
     private val journal=SharedBookRotationJournal(context)
     private val rotation=SharedBookRotation(context,outbox,http,teamHttp)
     private val handoff=SharedBookEpochHandoff(context,outbox,http,teamHttp)
