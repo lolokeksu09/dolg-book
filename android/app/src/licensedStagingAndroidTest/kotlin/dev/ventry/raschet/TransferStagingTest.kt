@@ -64,6 +64,8 @@ class TransferStagingTest {
             val id=book.clients().single().id
             book.addEntry(id,"debt",35000L,"","")
             book.addEntry(id,"payment",10000L,"","")
+            ClientDirectory(book).favorite(id,true)
+            ClientDirectory(book).setDebtLimit(id,40000L)
             assertBook(book)
             val snapshot=CloudBookService.snapshot(book)
             try {
@@ -115,6 +117,9 @@ class TransferStagingTest {
                         assertTrue(book.clients().isEmpty())
                         book.importJson(decoded.toString(Charsets.UTF_8))
                         assertBook(book)
+                        val id=book.clients().single().id
+                        assertTrue(ClientDirectory(book).favorite(id))
+                        assertEquals(40000L,ClientDirectory(book).debtLimit(id))
                         assertEquals(original,book.exportJson())
                     }
                 } finally { decoded.fill(0) }

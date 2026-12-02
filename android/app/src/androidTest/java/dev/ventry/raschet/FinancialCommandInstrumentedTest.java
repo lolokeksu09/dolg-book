@@ -21,8 +21,8 @@ public class FinancialCommandInstrumentedTest {
         String database="raschet-financial-command-qa-only.db";
         context.deleteDatabase(database);
         String client=null;
-        ClientDirectory directory=new ClientDirectory(context);
         try (LedgerStore book=new LedgerStore(context,database)) {
+            ClientDirectory directory=new ClientDirectory(book);
             SqliteLedgerRepository repository=new SqliteLedgerRepository(book);
             LocalDate today=LocalDate.now();
             String operation=UUID.randomUUID().toString();
@@ -40,6 +40,7 @@ public class FinancialCommandInstrumentedTest {
             rejected(()->repository.saveDebt(new ClientCommand.Debt(UUID.randomUUID().toString(),null,"Synthetic B","",1L,today.plusDays(1),"","",false,"",true,WriteDestination.BOOK),context));
             assertEquals(before,book.exportJson());
             directory.setDebtLimit(id,11000L);
+            before=book.exportJson();
             String approval=DebtApproval.key(id,10000L,11000L,2000L);
             String addition=UUID.randomUUID().toString();
             rejected(()->repository.saveDebt(new ClientCommand.Debt(addition,id,"","",2000L,today,"","",false,"",false,WriteDestination.DETAIL),context));
@@ -63,7 +64,6 @@ public class FinancialCommandInstrumentedTest {
             rejected(()->repository.savePayment(new ClientCommand.Payment(payment,id,11500L,today,"",WriteDestination.BOOK)));
             assertEquals(finished,book.exportJson());
         } finally {
-            if(client!=null)directory.setDebtLimit(client,0);
             context.deleteDatabase(database);
         }
     }

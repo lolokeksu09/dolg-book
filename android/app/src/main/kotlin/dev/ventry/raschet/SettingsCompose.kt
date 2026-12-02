@@ -129,7 +129,7 @@ internal fun SettingsContent(state: SettingsSnapshot, actions: SettingsActions, 
                     Text("Внешняя копия книги", color = ledgerText, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Text(state.lastExportText, color = if (state.externalBackupConfirmed) ledgerMuted else ledgerAlert,
                         fontSize = if (state.largeText) 16.sp else 13.sp)
-                    SettingsHint("JSON сохраняет данные книги для переноса на другое устройство. Файл не зашифрован.", state.largeText)
+                    SettingsHint("JSON сохраняет книгу, планы возврата, избранное, архив и лимиты клиентов. Новая копия может требовать свежую версию приложения. Файл не зашифрован.", state.largeText)
                     Button(onClick = actions.json::run, shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Скачать JSON-копию") }
                 }

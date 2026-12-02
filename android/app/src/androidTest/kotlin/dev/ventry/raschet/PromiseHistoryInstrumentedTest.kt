@@ -99,12 +99,13 @@ class PromiseHistoryInstrumentedTest {
                 directory.setFollowUp(other,today,"Утерянная ссылка",1000,"missing")
                 // Reconstruct the exact schema boundary of the previous SQLite version.
                 old.writableDatabase.execSQL("DROP TABLE collection_plans")
+                old.writableDatabase.execSQL("DROP TABLE client_directory")
                 old.writableDatabase.version=3
             }
             var restored:String?=null
             repeat(2) {
                 LedgerStore(ctx,name,directory).use { migrated ->
-                    assertEquals(4,migrated.readableDatabase.version)
+                    assertEquals(5,migrated.readableDatabase.version)
                     assertEquals(10000L,LedgerStore.balance(migrated.entriesForClient(id),id))
                     assertEquals(2,migrated.followUpHistory().size)
                     assertEquals("Старый план",migrated.currentPlan(id)!!.note)

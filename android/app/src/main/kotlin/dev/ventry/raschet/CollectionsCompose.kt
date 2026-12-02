@@ -97,7 +97,7 @@ object CollectionsCompose {
                     LaunchedEffect(data, attempt) {
                         try {
                             val result = withContext(Dispatchers.IO) {
-                                projectCollections(data, ClientDirectory(app), ZoneId.systemDefault())
+                                projectCollections(data, ClientDirectory.snapshot(app), ZoneId.systemDefault())
                             }
                             coroutineContext.ensureActive()
                             model = result

@@ -38,6 +38,7 @@ public class LedgerSchemaMigrationTest {
             db.execSQL("INSERT INTO clients VALUES('customer','Тестовый клиент','+70000000000')");
             db.execSQL("INSERT INTO entries(id,client_id,type,amount,date,due,note,reverses) VALUES('debt','customer','debt',35000,'2026-11-21T09:00:00Z','','Тест','')");
             db.execSQL("INSERT INTO entries(id,client_id,type,amount,date,due,note,reverses) VALUES('payment','customer','payment',10000,'2026-11-21T10:00:00Z','','Оплата','')");
+            if(version==4)FollowUpJournal.create(db);
             db.setVersion(version);
         }
     }
@@ -54,7 +55,7 @@ public class LedgerSchemaMigrationTest {
                 ClientDirectory legacy=new ClientDirectory(context,PREFS);
                 legacy.setFollowUp(CUSTOMER,DAY,"Тестовый план",5000L,"debt");
                 try(LedgerStore store=new LedgerStore(context,DB,legacy)){
-                    assertEquals(4,store.getReadableDatabase().getVersion());
+                    assertEquals(5,store.getReadableDatabase().getVersion());
                     assertEquals(CUSTOMER,store.readSnapshot().getClients().get(0).id);
                     List<LedgerStore.Entry> entries=store.entriesForClient(CUSTOMER);
                     assertEquals(2,entries.size());
@@ -94,12 +95,88 @@ public class LedgerSchemaMigrationTest {
                 assertEquals(1,raw.getVersion());
                 assertFalse(table(raw,"products"));
                 assertFalse(table(raw,"collection_plans"));
+                assertFalse(table(raw,"client_directory"));
                 try(Cursor c=raw.rawQuery("SELECT sum(CASE type WHEN 'debt' THEN amount ELSE -amount END) FROM entries",null)){
                     assertTrue(c.moveToFirst());assertEquals(25000L,c.getLong(0));
                 }
                 try(Cursor c=raw.rawQuery("PRAGMA table_info(entries)",null)){
                     while(c.moveToNext())assertNotEquals("purchase",c.getString(1));
                 }
+            }
+        }finally{cleanup();}
+    }
+
+    @Test public void version4WorkspaceMigratesAndRestoresAtomically() throws Exception {
+        cleanup();
+        try{
+            seed(4);
+            ClientDirectory legacy=new ClientDirectory(context,PREFS);
+            legacy.favorite(CUSTOMER,true);
+            legacy.setDebtLimit(CUSTOMER,40000L);
+            legacy.favorite("orphan",true);
+            legacy.setFollowUp(CUSTOMER,DAY,"Тестовый план",5000L,"debt");
+            try(SQLiteDatabase raw=context.openOrCreateDatabase(DB,Context.MODE_PRIVATE,null)){
+                raw.execSQL("INSERT INTO clients VALUES('settled','Без долга','')");
+                FollowUpJournal.migrate(raw,legacy);
+            }
+            legacy.archive("settled",0L,true);
+            String portable;
+            String oldFormat;
+            try(LedgerStore store=new LedgerStore(context,DB,legacy)){
+                assertEquals(5,store.getReadableDatabase().getVersion());
+                ClientDirectory directory=new ClientDirectory(store);
+                assertTrue(directory.favorite(CUSTOMER));
+                assertFalse(directory.favorite("orphan"));
+                assertEquals(40000L,directory.debtLimit(CUSTOMER));
+                assertTrue(directory.archived("settled",0L));
+                assertEquals(25000L,LedgerStore.balance(store.entries(),CUSTOMER));
+                assertEquals(1,store.followUpHistory().size());
+                portable=store.exportJson();
+                org.json.JSONObject root=new org.json.JSONObject(portable);
+                assertEquals(6,root.getInt("version"));
+                assertEquals(2,root.getJSONArray("directory").length());
+                org.json.JSONObject older=new org.json.JSONObject(portable);
+                older.remove("directory");older.put("version",5);
+                oldFormat=older.toString();
+
+                // Invalid metadata and invalid ledger input must roll back together.
+                org.json.JSONObject foreign=new org.json.JSONObject(portable);
+                foreign.getJSONArray("directory").getJSONObject(0).put("clientId","missing");
+                org.json.JSONObject duplicate=new org.json.JSONObject(portable);
+                duplicate.getJSONArray("directory").put(duplicate.getJSONArray("directory").getJSONObject(0));
+                org.json.JSONObject fractional=new org.json.JSONObject(portable);
+                fractional.getJSONArray("directory").getJSONObject(0).put("debtLimit",1.5);
+                org.json.JSONObject wrongType=new org.json.JSONObject(portable);
+                wrongType.getJSONArray("directory").getJSONObject(0).put("favorite","true");
+                org.json.JSONObject brokenDebt=new org.json.JSONObject(portable);
+                brokenDebt.getJSONArray("entries").getJSONObject(1).put("amount",35001L);
+                for(org.json.JSONObject bad:new org.json.JSONObject[]{foreign,duplicate,fractional,wrongType,brokenDebt}){
+                    try{store.importJson(bad.toString());fail("Invalid backup accepted");}
+                    catch(IllegalArgumentException | org.json.JSONException expected){}
+                    assertEquals(portable,store.exportJson());
+                    assertFalse(store.getWritableDatabase().inTransaction());
+                }
+                try{directory.archive(CUSTOMER,0L,true);fail("Stale archive request");}
+                catch(IllegalArgumentException expected){}
+                assertEquals(portable,store.exportJson());
+                assertArrayEquals(new int[]{2,2},store.importJson(oldFormat));
+                assertFalse(new ClientDirectory(store).favorite(CUSTOMER));
+                assertEquals(0L,new ClientDirectory(store).debtLimit(CUSTOMER));
+                assertFalse(new ClientDirectory(store).archived("settled",0L));
+                assertEquals(5,new org.json.JSONObject(store.exportJson()).getInt("version"));
+                assertArrayEquals(new int[]{2,2},store.importJson(portable));
+                assertEquals(portable,store.exportJson());
+            }
+            // Legacy preferences cannot overwrite restored metadata on later opens.
+            legacy.favorite(CUSTOMER,false);
+            legacy.setDebtLimit(CUSTOMER,100L);
+            try(LedgerStore reopened=new LedgerStore(context,DB,legacy)){
+                assertEquals(portable,reopened.exportJson());
+                assertEquals(25000L,LedgerStore.balance(reopened.entries(),CUSTOMER));
+                assertEquals(40000L,new ClientDirectory(reopened).debtLimit(CUSTOMER));
+                assertTrue(new ClientDirectory(reopened).favorite(CUSTOMER));
+                assertTrue(new ClientDirectory(reopened).archived("settled",0L));
+                assertFalse(new ClientDirectory(reopened).archived("settled",1L));
             }
         }finally{cleanup();}
     }

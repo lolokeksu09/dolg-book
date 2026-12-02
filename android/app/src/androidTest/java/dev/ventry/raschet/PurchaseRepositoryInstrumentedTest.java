@@ -24,7 +24,7 @@ public class PurchaseRepositoryInstrumentedTest {
             SqliteLedgerRepository repository=new SqliteLedgerRepository(book);
             book.addClient("Synthetic purchase","");
             String client=book.clients().get(0).id;
-            ClientDirectory directory=new ClientDirectory(context);
+            ClientDirectory directory=new ClientDirectory(book);
             try {
                 directory.setDebtLimit(client,1000L);
                 Purchase purchase=new Purchase(Arrays.asList(new Purchase.Item("Apples",1500,1000,"кг")),100);

@@ -163,7 +163,7 @@ object ClientDetailCompose {
                     LaunchedEffect(data, id, filter, attempt) {
                         try {
                             val result = withContext(Dispatchers.IO) {
-                                detailProjection(data, id, filter, ClientDirectory(app), LedgerDrafts(app), ZoneId.systemDefault())
+                                detailProjection(data, id, filter, ClientDirectory.snapshot(app), LedgerDrafts(app), ZoneId.systemDefault())
                             }
                             coroutineContext.ensureActive()
                             if (result == null) missing = true else model = result
