@@ -59,6 +59,28 @@ class LedgerStore(
     }
 
     private val appContext = context.applicationContext
+    private var sharedWriteAuthority:dev.ventry.raschet.sync.SharedBookWriteAuthority?=null
+
+    /** Isolated opt-in binding; no unbind shortcut. Production must restore this
+     * binding from trusted enrollment before exposing any writable store. */
+    @Synchronized internal fun bindSharedWriteAuthority(authority:dev.ventry.raschet.sync.SharedBookWriteAuthority){
+        check(sharedWriteAuthority==null){"Shared write authority already bound."}
+        sharedWriteAuthority=authority
+    }
+    private fun userWriteDatabase():SQLiteDatabase {
+        sharedWriteAuthority?.requireWrite()
+        return writableDatabase
+    }
+    private fun restoreDatabase():SQLiteDatabase {
+        check(sharedWriteAuthority==null){"Ручное восстановление общей книги требует отдельного согласования."}
+        return writableDatabase
+    }
+    @Synchronized fun setClientFavorite(id:String,value:Boolean)=
+        ClientDirectorySql.setFavorite(userWriteDatabase(),id,value)
+    @Synchronized fun setClientArchived(id:String,value:Boolean)=
+        ClientDirectorySql.setArchived(userWriteDatabase(),id,value)
+    @Synchronized fun setClientDebtLimit(id:String,cents:Long)=
+        ClientDirectorySql.setDebtLimit(userWriteDatabase(),id,cents)
 
     override fun onCreate(db: SQLiteDatabase) = LedgerSchema.create(db)
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
@@ -72,14 +94,14 @@ class LedgerStore(
     @Synchronized fun followUpHistory(): List<FollowUpJournal.Record> = FollowUpJournal.read(readableDatabase)
     @Synchronized fun currentPlan(client: String): FollowUpJournal.Record? = FollowUpJournal.current(readableDatabase, client)
     @Synchronized fun saveFollowUp(command: ClientCommand.FollowUp) {
-        LedgerWrites.saveFollowUp(writableDatabase, command)
+        LedgerWrites.saveFollowUp(userWriteDatabase(), command)
     }
 
     @Synchronized fun products(): MutableList<Product> = LedgerCatalogSql.products(readableDatabase)
-    @Synchronized fun saveProduct(product: Product) = LedgerCatalogSql.save(writableDatabase, product)
+    @Synchronized fun saveProduct(product: Product) = LedgerCatalogSql.save(userWriteDatabase(), product)
     @Synchronized fun catalogRecords(): List<CatalogRecord> = LedgerCatalogSql.records(readableDatabase)
     @Synchronized fun saveCatalogRecord(record: CatalogRecord) {
-        LedgerCatalogSql.saveRecord(writableDatabase, record)
+        LedgerCatalogSql.saveRecord(userWriteDatabase(), record)
     }
 
     @Synchronized fun clients(): MutableList<Client> = LedgerSql.clients(readableDatabase)
@@ -94,19 +116,19 @@ class LedgerStore(
     @Synchronized fun readSnapshot(): LedgerSnapshot = LedgerSql.snapshot(writableDatabase)
 
     @Synchronized fun addClient(name: String?, phone: String?) {
-        LedgerWrites.insertClient(writableDatabase, name, phone, UUID.randomUUID().toString())
+        LedgerWrites.insertClient(userWriteDatabase(), name, phone, UUID.randomUUID().toString())
     }
 
     @Synchronized fun addDraftClient(id: String, name: String?, phone: String?) {
-        LedgerWrites.insertClient(writableDatabase, name, phone, id)
+        LedgerWrites.insertClient(userWriteDatabase(), name, phone, id)
     }
 
     @Synchronized fun addCheckedDraftClient(id: String, name: String?, phone: String?, allowDuplicate: Boolean) {
-        LedgerWrites.checkedClient(writableDatabase, id, name, phone, allowDuplicate)
+        LedgerWrites.checkedClient(userWriteDatabase(), id, name, phone, allowDuplicate)
     }
 
     @Synchronized fun editClient(id: String?, name: String?, phone: String?) {
-        LedgerWrites.editClient(writableDatabase, id, name, phone)
+        LedgerWrites.editClient(userWriteDatabase(), id, name, phone)
     }
 
     @Synchronized fun hasEntryId(id: String?): Boolean = LedgerSql.hasEntry(readableDatabase, id)
@@ -118,24 +140,24 @@ class LedgerStore(
 
     @Synchronized fun recordDatedDebt(existingId: String?, name: String?, phone: String?, amount: Long,
                                       day: LocalDate?, due: String?, note: String?, entryId: String): String =
-        LedgerWrites.recordDatedDebt(writableDatabase, appContext, existingId, name, phone, amount, day, due, note, entryId)
+        LedgerWrites.recordDatedDebt(userWriteDatabase(), appContext, existingId, name, phone, amount, day, due, note, entryId)
 
     @Synchronized fun recordCheckedDebt(command: ClientCommand.Debt, context: Context): WriteReceipt =
-        LedgerWrites.recordCheckedDebt(writableDatabase, appContext, context, command)
+        LedgerWrites.recordCheckedDebt(userWriteDatabase(), appContext, context, command)
 
     @Synchronized fun recordCheckedPayment(command: ClientCommand.Payment): WriteReceipt =
-        LedgerWrites.recordCheckedPayment(writableDatabase, appContext, command)
+        LedgerWrites.recordCheckedPayment(userWriteDatabase(), appContext, command)
 
     @Synchronized fun recordCheckedPurchase(command: ClientCommand.ItemizedDebt, context: Context): WriteReceipt =
-        LedgerWrites.recordCheckedPurchase(writableDatabase, appContext, context, command)
+        LedgerWrites.recordCheckedPurchase(userWriteDatabase(), appContext, context, command)
 
     @Synchronized fun addEntry(clientId: String?, type: String?, amount: Long, due: String?, note: String?) {
-        LedgerWrites.addEntry(writableDatabase, appContext, clientId, type, amount, due, note, null)
+        LedgerWrites.addEntry(userWriteDatabase(), appContext, clientId, type, amount, due, note, null)
     }
 
     @Synchronized fun addPurchase(clientId: String?, purchase: Purchase?, due: String?, note: String?) {
         requireNotNull(purchase) { "Добавьте товары." }
-        LedgerWrites.addEntry(writableDatabase, appContext, clientId, "debt", purchase.total, due, note, purchase)
+        LedgerWrites.addEntry(userWriteDatabase(), appContext, clientId, "debt", purchase.total, due, note, purchase)
     }
 
     @Synchronized fun addDraftPayment(clientId: String?, amount: Long, note: String?, entryId: String) {
@@ -143,7 +165,7 @@ class LedgerStore(
     }
 
     @Synchronized fun addDraftPayment(clientId: String?, amount: Long, note: String?, entryId: String, day: LocalDate?) {
-        LedgerWrites.addDraftPayment(writableDatabase, appContext, clientId, amount, note, entryId, day)
+        LedgerWrites.addDraftPayment(userWriteDatabase(), appContext, clientId, amount, note, entryId, day)
     }
 
     @Synchronized fun lastActive(clientId: String?): Entry? {
@@ -153,13 +175,13 @@ class LedgerStore(
 
     @Synchronized fun reverseLast(clientId: String?, reason: String?) = reverseSelected(clientId, null, reason)
     @Synchronized fun reverseSelected(clientId: String?, expectedId: String?, reason: String?) =
-        LedgerCorrections.reverse(writableDatabase, clientId, expectedId, reason)
+        LedgerCorrections.reverse(userWriteDatabase(), clientId, expectedId, reason)
 
     @Synchronized fun correctLast(clientId: String?, amount: Long, due: String?, note: String?, reason: String?) =
         correctSelected(clientId, null, amount, due, note, reason)
 
     @Synchronized fun correctSelected(clientId: String?, expectedId: String?, amount: Long, due: String?, note: String?, reason: String?) =
-        LedgerCorrections.correct(writableDatabase, clientId, expectedId, amount, due, note, reason)
+        LedgerCorrections.correct(userWriteDatabase(), clientId, expectedId, amount, due, note, reason)
 
     /** Compatibility entry point; streaming remains the single serializer. */
     @Synchronized @Throws(JSONException::class)
@@ -178,7 +200,7 @@ class LedgerStore(
         catch (invalid: IOException) { throw IllegalArgumentException("Некорректный JSON.", invalid) }
 
     @Synchronized @Throws(JSONException::class, IOException::class)
-    fun importJson(source: Reader): IntArray = LedgerJson.restore(writableDatabase, source)
+    fun importJson(source: Reader): IntArray = LedgerJson.restore(restoreDatabase(), source)
 
     companion object {
         const val MAX_AMOUNT: Long = LedgerArithmetic.MAX_AMOUNT

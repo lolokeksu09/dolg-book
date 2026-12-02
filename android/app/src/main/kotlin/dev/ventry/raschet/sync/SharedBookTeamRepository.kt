@@ -28,6 +28,7 @@ internal class SharedBookTeamRepository(
             return action(it.deviceToken,self)
         }
     }
+    fun currentSelf():Result<SharedBookTeamHttp.Self> = session{_,self->Result.Ok(self)}
     fun load():Result<Overview> = session{token,self->
         if(self.role!=Role.OWNER)Result.Ok(Overview(self,null,emptyList()))
         else when(val r=http.roster(id.book,token)){

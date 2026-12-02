@@ -65,7 +65,7 @@ public final class ClientDirectory {
     }
     void favorite(String id,boolean value){
         if(prefs!=null)set("favorites",id,value);
-        else{ClientDirectorySql.setFavorite(writable().getWritableDatabase(),id,value);invalidate();}
+        else{writable().setClientFavorite(id,value);invalidate();}
     }
     boolean archived(String id,long balance){
         if(balance!=0)return false;
@@ -76,7 +76,7 @@ public final class ClientDirectory {
     void archive(String id,long balance,boolean value){
         if(value&&balance!=0)throw new IllegalArgumentException("Сначала погасите долг.");
         if(prefs!=null)set("archived",id,value);
-        else{ClientDirectorySql.setArchived(writable().getWritableDatabase(),id,value);invalidate();}
+        else{writable().setClientArchived(id,value);invalidate();}
     }
     long debtLimit(String id){
         if(prefs!=null)return prefs.getLong("debt_limit:"+id,0L);
@@ -87,7 +87,7 @@ public final class ClientDirectory {
         if(id==null||id.isEmpty()||cents<0||cents>LedgerStore.MAX_AMOUNT)
             throw new IllegalArgumentException("Неверный лимит задолженности.");
         if(prefs==null){
-            ClientDirectorySql.setDebtLimit(writable().getWritableDatabase(),id,cents);
+            writable().setClientDebtLimit(id,cents);
             invalidate();
             return;
         }
