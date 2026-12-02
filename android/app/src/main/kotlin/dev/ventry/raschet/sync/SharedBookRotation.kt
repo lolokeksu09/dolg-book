@@ -40,7 +40,7 @@ internal class SharedBookRotation(context:Context,private val outbox:SharedBookO
                 if(roster.epoch!=self.epoch||roster.revision!=self.revision)return@synchronized Result.Failed(Error.CONFLICT)
                 val members=roster.devices.filter{!it.revoked&&it.role!=Role.OWNER}.map{it.id}.toSet()
                 if(roster.devices.none{d->d.id==id.device&&d.role==Role.OWNER&&!d.revoked}||
-                    (revoke!=null&&revoke !in members)||verifiedRecipients.keys!=members-revoke)
+                    (revoke!=null&&revoke !in members)||verifiedRecipients.keys!=members.filterNot{it==revoke}.toSet())
                     return@synchronized Result.Failed(Error.CONFLICT)
                 val binding=SharedBookCipher.Binding(id.book,self.epoch+1,UUID.randomUUID(),self.revision)
                 val key=SharedBookCipher.newBookKey()

@@ -74,7 +74,7 @@ internal class SharedBookHttp(private val openConnection: (String) -> HttpsURLCo
 
     private fun transmit(pending:SharedBookOutbox.Pending,deviceToken:ByteArray,body:ByteArray,
         rotation:Boolean,revoke:UUID?):Upload {
-        val path="/v2/books/${pending.binding.book}/"+if(rotation)"rotate" else "snapshot"
+        val path="/v2/books/${pending.binding.book}/"+(if(rotation)"rotate" else "snapshot")
         var connection: HttpsURLConnection? = null
         try {
             val c=openConnection(path)
