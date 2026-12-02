@@ -126,7 +126,8 @@ internal object SharedBookGuardedApply {
      * This does NOT advance the separately stored outbox revision. Do not wire it
      * into live sync before a crash-consistent coordinator and conflict UX exist.
      */
-    fun apply(ledger:LedgerStore,review:Review,key:ByteArray,recovery:RecoveryVault):IntArray {
+    fun apply(ledger:LedgerStore,review:Review,key:ByteArray,recovery:RecoveryVault,
+        beforeCommit:(SQLiteDatabase)->Unit = {}):IntArray {
         verifyContext(review.baseline,review.candidate)
         return staged(review.candidate,key) { remote,plaintext,counts ->
             check(fingerprint(canonical(remote))==review.remoteFingerprint) { "Проверенный снимок изменился." }
@@ -148,6 +149,7 @@ internal object SharedBookGuardedApply {
                 check(applied.contentEquals(counts) && fingerprint(canonical(db))==review.remoteFingerprint) {
                     "Результат применения не совпал с проверенной книгой."
                 }
+                beforeCommit(db)
                 db.setTransactionSuccessful()
                 applied
             } finally { db.endTransaction() }

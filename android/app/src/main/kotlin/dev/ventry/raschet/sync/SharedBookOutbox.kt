@@ -15,7 +15,7 @@ import java.util.UUID
  * this with ledger snapshots before enabling actual synchronization.
  */
 internal class SharedBookOutbox(context: Context, name: String = "shared-book-outbox-v1.db") :
-    SQLiteOpenHelper(context.applicationContext, File(context.noBackupFilesDir, name).absolutePath, null, 1) {
+    SQLiteOpenHelper(context.applicationContext, File(context.noBackupFilesDir, name).absolutePath, null, 2) {
 
     data class Identity(val book: UUID, val device: UUID) {
         init { require(book != UUID(0, 0) && device != UUID(0, 0)) }
@@ -41,9 +41,15 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
         db.execSQL("CREATE TABLE pending(id TEXT PRIMARY KEY NOT NULL REFERENCES state(id), operation TEXT NOT NULL, epoch INTEGER NOT NULL, base INTEGER NOT NULL, size INTEGER NOT NULL CHECK(size BETWEEN 81 AND 16777216), digest BLOB NOT NULL CHECK(length(digest)=32), conflict INTEGER NOT NULL DEFAULT 0 CHECK(conflict IN (0,1)))")
         db.execSQL("CREATE TABLE chunks(id TEXT NOT NULL REFERENCES pending(id) ON DELETE CASCADE, part INTEGER NOT NULL, bytes BLOB NOT NULL CHECK(length(bytes) BETWEEN 1 AND 131072), PRIMARY KEY(id,part))")
         db.execSQL("CREATE TABLE receipts(id TEXT PRIMARY KEY NOT NULL REFERENCES state(id), operation TEXT NOT NULL, epoch INTEGER NOT NULL, revision INTEGER NOT NULL, digest BLOB NOT NULL CHECK(length(digest)=32))")
+        createApplyJournal(db)
+    }
+    private fun createApplyJournal(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE baseline(id TEXT PRIMARY KEY NOT NULL REFERENCES state(id), epoch INTEGER NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL CHECK(length(fingerprint)=64))")
+        db.execSQL("CREATE TABLE remote_apply(id TEXT PRIMARY KEY NOT NULL REFERENCES state(id), operation TEXT NOT NULL, epoch INTEGER NOT NULL, previous_revision INTEGER NOT NULL, target_revision INTEGER NOT NULL CHECK(target_revision>previous_revision), previous_fingerprint TEXT NOT NULL CHECK(length(previous_fingerprint)=64), target_fingerprint TEXT NOT NULL CHECK(length(target_fingerprint)=64))")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Unsupported shared-book outbox migration.")
+        check(oldVersion==1 && newVersion==2) { "Unsupported shared-book outbox migration." }
+        createApplyJournal(db)
     }
 
     private fun <T> tx(block: (SQLiteDatabase) -> T): T {
@@ -75,6 +81,80 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
 
     fun state(id: Identity): State? = tx { state(it,id) }
 
+    data class Baseline(val state: State,val fingerprint:String) {
+        init { require(state.epoch>0 && state.revision>=0 && fingerprint.matches(Regex("[0-9a-f]{64}"))) }
+    }
+    data class ApplyIntent(val operation:UUID,val before:Baseline,val after:Baseline) {
+        init {
+            require(operation!=UUID(0,0) && before.state.epoch==after.state.epoch &&
+                after.state.revision>before.state.revision)
+        }
+    }
+
+    private fun baseline(db:SQLiteDatabase,id:Identity):Baseline? =
+        db.rawQuery("SELECT epoch,revision,fingerprint FROM baseline WHERE id=?",arrayOf(id.id)).use {
+            if(it.moveToFirst()) Baseline(State(it.getLong(0),it.getLong(1)),it.getString(2)) else null
+        }
+    private fun intent(db:SQLiteDatabase,id:Identity):ApplyIntent? =
+        db.rawQuery("SELECT operation,epoch,previous_revision,target_revision,previous_fingerprint,target_fingerprint FROM remote_apply WHERE id=?",arrayOf(id.id)).use {
+            if(it.moveToFirst()) ApplyIntent(UUID.fromString(it.getString(0)),
+                Baseline(State(it.getLong(1),it.getLong(2)),it.getString(4)),
+                Baseline(State(it.getLong(1),it.getLong(3)),it.getString(5))) else null
+        }
+    private fun hasPending(db:SQLiteDatabase,id:Identity):Boolean =
+        db.rawQuery("SELECT 1 FROM pending WHERE id=?",arrayOf(id.id)).use { it.moveToFirst() }
+    private fun putBaseline(db:SQLiteDatabase,id:Identity,value:Baseline) {
+        check(db.insertWithOnConflict("baseline",null,ContentValues().apply {
+            put("id",id.id);put("epoch",value.state.epoch);put("revision",value.state.revision)
+            put("fingerprint",value.fingerprint)
+        },SQLiteDatabase.CONFLICT_REPLACE)!=-1L)
+    }
+
+    /** Enrollment from independently verified content only, not a local hash guessed after GET. */
+    fun enrollBaseline(id:Identity,value:Baseline)=tx { db ->
+        check(state(db,id)==value.state && !hasPending(db,id) && intent(db,id)==null)
+        val existing=baseline(db,id)
+        if(existing==null) putBaseline(db,id,value) else check(existing==value)
+        Unit
+    }
+    fun baseline(id:Identity):Baseline?=tx { db ->
+        baseline(db,id)?.takeIf { it.state==state(db,id) }
+    }
+    fun intent(id:Identity):ApplyIntent?=tx { intent(it,id) }
+
+    /** Persist intent before touching financial data; it blocks all new uploads. */
+    fun prepareRemote(id:Identity,value:ApplyIntent)=tx { db ->
+        check(state(db,id)==value.before.state && baseline(db,id)==value.before && !hasPending(db,id))
+        val existing=intent(db,id)
+        if(existing!=null) check(existing==value) else {
+            db.insertOrThrow("remote_apply",null,ContentValues().apply {
+                put("id",id.id);put("operation",value.operation.toString());put("epoch",value.before.state.epoch)
+                put("previous_revision",value.before.state.revision);put("target_revision",value.after.state.revision)
+                put("previous_fingerprint",value.before.fingerprint);put("target_fingerprint",value.after.fingerprint)
+            })
+        }
+        Unit
+    }
+
+    /** Only the coordinator may call after reading the matching committed ledger marker. */
+    fun finishRemote(id:Identity,value:ApplyIntent)=tx { db ->
+        check(intent(db,id)==value && state(db,id)==value.before.state &&
+            baseline(db,id)==value.before && !hasPending(db,id))
+        check(db.update("state",ContentValues().apply { put("revision",value.after.state.revision) },
+            "id=?",arrayOf(id.id))==1)
+        putBaseline(db,id,value.after)
+        check(db.delete("remote_apply","id=?",arrayOf(id.id))==1)
+        Unit
+    }
+
+    /** Only after coordinator proves the ledger transaction did not commit. */
+    fun cancelRemote(id:Identity,value:ApplyIntent)=tx { db ->
+        check(intent(db,id)==value && state(db,id)==value.before.state &&
+            baseline(db,id)==value.before && !hasPending(db,id))
+        check(db.delete("remote_apply","id=?",arrayOf(id.id))==1)
+        Unit
+    }
+
     private fun pending(db: SQLiteDatabase,id: Identity): Pending? {
         return db.rawQuery("SELECT operation,epoch,base,size,digest,conflict FROM pending WHERE id=?",arrayOf(id.id)).use { c ->
             if (!c.moveToFirst()) return@use null
@@ -104,6 +184,7 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
 
     /** Encrypt before entering this method. Retrying the same operation must use identical bytes. */
     fun enqueue(id: Identity, envelope: ByteArray): Pending = tx { db ->
+        check(intent(db,id)==null) { "Remote apply recovery required." }
         require(envelope.size in SharedBookCipher.OVERHEAD+1..SharedBookCipher.MAX)
         val bytes=envelope.copyOf()
         val binding=SharedBookCipher.inspect(bytes)
@@ -142,6 +223,7 @@ internal class SharedBookOutbox(context: Context, name: String = "shared-book-ou
      * Duplicate receipt is harmless. Conflicts are not erased by an unrelated response.
      */
     fun acknowledge(id: Identity, receipt: Receipt): Boolean = tx { db ->
+        if (intent(db,id)!=null) return@tx false
         if (receipt.digest.size!=32) return@tx false
         val old=pending(db,id)
         if (old==null || old.binding.operation!=receipt.operation) {
