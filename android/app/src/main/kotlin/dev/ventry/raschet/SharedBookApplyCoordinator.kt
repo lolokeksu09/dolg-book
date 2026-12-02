@@ -99,7 +99,7 @@ internal class SharedBookApplyCoordinator(private val ledger:LedgerStore,private
         val db=ledger.writableDatabase
         val before=SharedBookGuardedApply.canonical(db)
         check(SharedBookGuardedApply.fingerprint(before)==review.localFingerprint) { "Local review expired." }
-        val merged=SharedBookConflictMerge.merge(remote,sent,before)
+        val merged=SharedBookConflictMerge.merge(remote,sent,before,review.before.fingerprint)
         check(SharedBookGuardedApply.fingerprint(merged.canonical)==review.mergedFingerprint)
         val target=SharedBookOutbox.Baseline(
             SharedBookOutbox.State(review.before.state.epoch,review.remoteBinding.acceptedRevision),
