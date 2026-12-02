@@ -139,6 +139,55 @@ class SharedBookRotationInstrumentedTest {
                 assertNull(active.read(newId))
                 active.read(oldSurvivor)!!.use{assertArrayEquals(oldKey,it.bookKey)}
                 assertEquals(SharedBookOutbox.State(1,2),out.state(survivor))
+
+                // A new epoch is not permission to overwrite different remote content.
+                val stagedKey=received.read(newId)!!
+                stagedKey.use { staged ->
+                    val different=SharedBookCipher.seal("different".toByteArray(),staged.bookKey,plan.binding)
+                    val wrong=SharedBookEpochHandoff(app,out,SharedBookHttp{path->
+                        Wire(path,200,different,"application/octet-stream",mapOf("X-Key-Epoch" to "2","X-Book-Revision" to "3"))
+                    },SharedBookTeamHttp{path->Wire(path,200,
+                        """{"device_id":"${survivor.device}","role":"reader","revision":3,"epoch":2}""".toByteArray())})
+                    assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.CONFLICT),
+                        wrong.member(survivor,2))
+                    assertNull(active.read(newId))
+                }
+                fun handoff(id:SharedBookOutbox.Identity,role:String)=SharedBookEpochHandoff(app,out,SharedBookHttp{path->
+                    Wire(path,200,plan.snapshot(),"application/octet-stream",
+                        mapOf("X-Key-Epoch" to "2","X-Book-Revision" to "3"))
+                },SharedBookTeamHttp{path->Wire(path,200,
+                    """{"device_id":"${id.device}","role":"$role","revision":3,"epoch":2}""".toByteArray())})
+                val pendingDevice=SharedBookOutbox.Identity(owner.book,UUID.randomUUID())
+                out.initialize(pendingDevice,1,2);out.enrollBaseline(pendingDevice,baseline)
+                val localPending=SharedBookCipher.seal("local work".toByteArray(),oldKey,
+                    SharedBookCipher.Binding(owner.book,1,UUID.randomUUID(),2))
+                out.enqueue(pendingDevice,localPending,baseline)
+                assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.CONFLICT),
+                    handoff(pendingDevice,"reader").member(pendingDevice,2))
+                assertArrayEquals(localPending,out.pending(pendingDevice)!!.envelope)
+                assertFalse(out.advanceUnchangedEpoch(pendingDevice,baseline,SharedBookOutbox.State(2,3)))
+                assertEquals(SharedBookOutbox.State(1,2),out.state(pendingDevice))
+                assertEquals(SharedBookTeamHttp.Result.Ok(SharedBookOutbox.State(2,3)),
+                    handoff(survivor,"reader").member(survivor,2))
+                assertEquals(SharedBookOutbox.Baseline(SharedBookOutbox.State(2,3),baseline.fingerprint),
+                    out.baseline(survivor))
+                active.read(newId)!!.use { staged ->
+                    assertArrayEquals(canonical,SharedBookCipher.open(plan.snapshot(),staged.bookKey,plan.binding))
+                }
+                // Simulate the separately durable owner key write before SQLite CAS.
+                val ownerNew=SharedBookSecretVault.Identity(owner.book,owner.device,2)
+                journal.secret(owner,plan)!!.use { staged ->
+                    SharedBookSecretVault.Secrets(staged.bookKey.copyOf(),staged.deviceToken.copyOf()).use{active.enroll(ownerNew,it)}
+                }
+                assertEquals(SharedBookTeamHttp.Result.Ok(SharedBookOutbox.State(2,3)),
+                    handoff(owner,"owner").owner(owner))
+                assertEquals(SharedBookOutbox.Baseline(SharedBookOutbox.State(2,3),baseline.fingerprint),out.baseline(owner))
+                assertNull(journal.read(owner))
+                active.read(ownerNew)!!.use{staged->
+                    val opened=SharedBookCipher.open(plan.snapshot(),staged.bookKey,plan.binding)
+                    try{assertArrayEquals(canonical,opened)}finally{opened.fill(0)}
+                }
+                active.read(oldOwner)!!.use{assertArrayEquals(oldKey,it.bookKey)}
             }
         }finally{
             binding?.let{SharedBookSecretVault(app,SharedBookSecretVault.Purpose.ROTATION_OWNER)
@@ -146,6 +195,8 @@ class SharedBookRotationInstrumentedTest {
             SharedBookSecretVault(app,SharedBookSecretVault.Purpose.ROTATION_RECEIVED)
                 .forget(SharedBookSecretVault.Identity(survivor.book,survivor.device,2))
             File(File(app.noBackupFilesDir,"shared-book-rotation-journal-v1"),"${owner.book}-${owner.device}.bin").delete()
+            active.forget(SharedBookSecretVault.Identity(owner.book,owner.device,2))
+            active.forget(SharedBookSecretVault.Identity(survivor.book,survivor.device,2))
             active.forget(oldOwner);active.forget(oldSurvivor)
             oldKey.fill(0);ownerToken.fill(0);survivorToken.fill(0)
             SQLiteDatabase.deleteDatabase(File(app.noBackupFilesDir,db))
