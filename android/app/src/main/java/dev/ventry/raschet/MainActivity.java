@@ -114,7 +114,7 @@ public final class MainActivity extends ComponentActivity {
         pendingFiles=bookNavigation.getPendingFiles();
         analyticsViewModel.focus(bookNavigation.getState().getAnalyticsClientId());
         vault=new RecoveryVault(this);
-        directory=new ClientDirectory(this);
+        directory=new ClientDirectory(ledger);
         privacy=new BookPrivacy(this);
         unlocked=!privacy.enabled();
         applyPrivacyFlag();
@@ -516,6 +516,7 @@ public final class MainActivity extends ComponentActivity {
     private void changeClientArchive(String id,boolean archived){
         try{
             directory.archive(id,LedgerStore.balance(ledger.entriesForClient(id),id),!archived);
+            RecoveryScheduler.enqueue(this);
             bookNavigation.clearClient();filters.afterArchive(archived);render();
         }catch(Exception e){message(e.getMessage());}
     }
@@ -558,7 +559,7 @@ public final class MainActivity extends ComponentActivity {
         clientMenuAction(menu,"Поделиться сводкой",()->shareClientSummary(client,amount,overdue));
         clientMenuAction(menu,"Сохранить выписку PDF",()->exportCustomerPdf(id));
         clientMenuAction(menu,directory.favorite(id)?"Убрать из избранного":"В избранное",()->{
-            try{directory.favorite(id,!directory.favorite(id));render();}catch(Exception e){message(e.getMessage());}
+            try{directory.favorite(id,!directory.favorite(id));RecoveryScheduler.enqueue(this);render();}catch(Exception e){message(e.getMessage());}
         });
         if(!archived&&amount==0)clientMenuAction(menu,"В архив",()->changeClientArchive(id,false));
         showDialog("Действия с клиентом",menu,null);
@@ -578,6 +579,7 @@ public final class MainActivity extends ComponentActivity {
         showDialog("Лимит задолженности",form,()->{
             String raw=amount.getText().toString().trim();
             directory.setDebtLimit(client.id,raw.isEmpty()?0L:LedgerStore.parseAmount(raw));
+            RecoveryScheduler.enqueue(this);
             return true;
         });
     }

@@ -15,13 +15,13 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.LocalDate
 
-/** Streaming v1–v5 restore/export. The caller owns the stream and SQLiteOpenHelper. */
+/** Streaming v1–v6 restore/export. The caller owns the stream and SQLiteOpenHelper. */
 internal object LedgerJson {
     private const val MAX_CLIENTS = 10_000
     private const val MAX_ENTRIES = 100_000
     private val integer = Regex("-?(0|[1-9][0-9]*)")
     private val amountDigits = Regex("\\d{1,12}")
-    private val versions = Regex("[1-5]")
+    private val versions = Regex("[1-6]")
 
     @JvmStatic fun write(db: SQLiteDatabase, output: Writer) {
         db.beginTransactionNonExclusive()
@@ -58,7 +58,8 @@ internal object LedgerJson {
             output.write(']'.code)
             val catalog = LedgerCatalogSql.products(db)
             val plans = FollowUpJournal.read(db)
-            if (catalog.isNotEmpty() || version == 4 || plans.isNotEmpty()) {
+            val directory = ClientPreferencesSql.rows(db)
+            if (catalog.isNotEmpty() || version == 4 || plans.isNotEmpty() || directory.isNotEmpty()) {
                 version = 4
                 output.write(",\"products\":[")
                 first = true
@@ -69,7 +70,7 @@ internal object LedgerJson {
                 }
                 output.write(']'.code)
             }
-            if (plans.isNotEmpty()) {
+            if (plans.isNotEmpty() || directory.isNotEmpty()) {
                 version = 5
                 output.write(",\"plans\":[")
                 first = true
@@ -77,6 +78,17 @@ internal object LedgerJson {
                     if (!first) output.write(','.code)
                     first = false
                     output.write(plan.json().toString())
+                }
+                output.write(']'.code)
+            }
+            if (directory.isNotEmpty()) {
+                version = 6
+                output.write(",\"directory\":[")
+                first = true
+                for (record in directory) {
+                    if (!first) output.write(','.code)
+                    first = false
+                    output.write(record.json().toString())
                 }
                 output.write(']'.code)
             }
@@ -96,6 +108,7 @@ internal object LedgerJson {
             var entryCount = -1
             var productCount = -1
             var planCount = -1
+            var directoryCount = -1
             val fields = HashSet<String>()
             // Do not close the caller-owned Reader.
             val reader = JsonReader(ImportJsonGuard(source))
@@ -107,23 +120,25 @@ internal object LedgerJson {
                     require(fields.size <= 32) { "Слишком много полей JSON." }
                     when (key) {
                         "version" -> {
-                            require(reader.peek() == JsonToken.NUMBER) { "Поддерживаются копии v1–v5." }
+                            require(reader.peek() == JsonToken.NUMBER) { "Поддерживаются копии v1–v6." }
                             val raw = reader.nextString()
-                            require(versions.matches(raw)) { "Поддерживаются копии v1–v5." }
+                            require(versions.matches(raw)) { "Поддерживаются копии v1–v6." }
                             version = raw.toInt()
                         }
                         "clients" -> clientCount = stageRows(reader, stage, key, MAX_CLIENTS)
                         "entries" -> entryCount = stageRows(reader, stage, key, MAX_ENTRIES)
                         "products" -> productCount = stageRows(reader, stage, key, Product.MAX_PRODUCTS)
                         "plans" -> planCount = stageRows(reader, stage, key, FollowUpJournal.MAX_PLANS)
+                        "directory" -> directoryCount = stageRows(reader, stage, key, MAX_CLIENTS)
                         else -> reader.skipValue()
                     }
                 }
             }
             reader.endObject()
             require(reader.peek() == JsonToken.END_DOCUMENT) { "Лишние данные после JSON." }
-            require(version in 1..5 && clientCount >= 0 && entryCount >= 0) { "Неполная книга или неподдерживаемая версия." }
-            require((version >= 4) == (productCount >= 0) && (version == 5) == (planCount >= 0)) {
+            require(version in 1..6 && clientCount >= 0 && entryCount >= 0) { "Неполная книга или неподдерживаемая версия." }
+            require((version >= 4) == (productCount >= 0) && (version >= 5) == (planCount >= 0) &&
+                (version == 6) == (directoryCount >= 0)) {
                 "Некорректный каталог или история планов для версии JSON."
             }
 
@@ -153,6 +168,7 @@ internal object LedgerJson {
             // Replacements are uncommitted until the last financial invariant succeeds.
             db.delete("products", null, null)
             for (p in newProducts) db.insertOrThrow("products", null, LedgerCatalogSql.values(p))
+            db.delete("client_preferences", null, null)
             db.delete("collection_plans", null, null)
             db.delete("entries", null, null)
             db.delete("clients", null, null)
@@ -207,6 +223,16 @@ internal object LedgerJson {
                         val plan = FollowUpJournal.Record.parse(JSONObject(rows.getString(0)))
                         check.accept(plan)
                         FollowUpJournal.insert(db, plan)
+                    }
+                }
+            }
+            if (directoryCount >= 0) {
+                val seen = HashSet<String>()
+                stagedRows(db, "directory").use { rows ->
+                    while (rows.moveToNext()) {
+                        val record = ClientPreferencesSql.Record.parse(JSONObject(rows.getString(0)))
+                        require(record.clientId in ids && seen.add(record.clientId)) { "Повтор или неизвестный клиент в настройках." }
+                        ClientPreferencesSql.insert(db, record)
                     }
                 }
             }

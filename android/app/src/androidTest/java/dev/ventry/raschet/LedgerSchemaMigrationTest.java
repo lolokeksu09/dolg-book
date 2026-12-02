@@ -53,8 +53,10 @@ public class LedgerSchemaMigrationTest {
                 seed(version);
                 ClientDirectory legacy=new ClientDirectory(context,PREFS);
                 legacy.setFollowUp(CUSTOMER,DAY,"Тестовый план",5000L,"debt");
+                legacy.favorite(CUSTOMER,true);
+                legacy.setDebtLimit(CUSTOMER,40000L);
                 try(LedgerStore store=new LedgerStore(context,DB,legacy)){
-                    assertEquals(4,store.getReadableDatabase().getVersion());
+                    assertEquals(5,store.getReadableDatabase().getVersion());
                     assertEquals(CUSTOMER,store.readSnapshot().getClients().get(0).id);
                     List<LedgerStore.Entry> entries=store.entriesForClient(CUSTOMER);
                     assertEquals(2,entries.size());
@@ -64,6 +66,8 @@ public class LedgerSchemaMigrationTest {
                     assertEquals(1,store.readSnapshot().getPlans().size());
                     assertEquals("debt",store.currentPlan(CUSTOMER).anchor);
                     assertEquals(5000L,store.currentPlan(CUSTOMER).amount);
+                    assertTrue(new ClientDirectory(store).favorite(CUSTOMER));
+                    assertEquals(40000L,new ClientDirectory(store).debtLimit(CUSTOMER));
                     assertEquals(version==3?1:0,store.products().size());
                     if(version==3)assertEquals(15000L,store.products().get(0).price);
                     assertEquals(1,LedgerStore.journalRank(store.getReadableDatabase(),"payment",DAY,ZoneId.of("UTC")));
@@ -77,6 +81,40 @@ public class LedgerSchemaMigrationTest {
                 }
             }finally{cleanup();}
         }
+    }
+
+    @Test public void v4PreservesExistingPromiseAndMigratesDirectoryOnlyOnce() throws Exception {
+        cleanup();
+        try {
+            seed(3);
+            ClientDirectory legacy=new ClientDirectory(context,PREFS);
+            legacy.setFollowUp(CUSTOMER,DAY,"Existing promise",5000L,"debt");
+            try(SQLiteDatabase db=context.openOrCreateDatabase(DB,Context.MODE_PRIVATE,null)){
+                FollowUpJournal.create(db);
+                FollowUpJournal.migrate(db,legacy);
+                db.setVersion(4);
+            }
+            legacy.favorite(CUSTOMER,true);
+            legacy.setDebtLimit(CUSTOMER,40000L);
+            String promise;
+            try(LedgerStore store=new LedgerStore(context,DB,legacy)){
+                assertEquals(5,store.getWritableDatabase().getVersion());
+                assertEquals(1,store.followUpHistory().size());
+                promise=store.currentPlan(CUSTOMER).id;
+                ClientDirectory directory=new ClientDirectory(store);
+                assertTrue(directory.favorite(CUSTOMER));
+                assertEquals(40000L,directory.debtLimit(CUSTOMER));
+                directory.favorite(CUSTOMER,false);
+                directory.setDebtLimit(CUSTOMER,50000L);
+            }
+            try(LedgerStore store=new LedgerStore(context,DB,legacy)){
+                assertEquals(promise,store.currentPlan(CUSTOMER).id);
+                assertEquals(1,store.followUpHistory().size());
+                assertFalse(new ClientDirectory(store).favorite(CUSTOMER));
+                assertEquals(50000L,new ClientDirectory(store).debtLimit(CUSTOMER));
+                assertEquals(25000L,LedgerStore.balance(store.entries(),CUSTOMER));
+            }
+        }finally{cleanup();}
     }
 
     @Test public void failedLegacyUpgradeRollsBackSchemaAndRows(){

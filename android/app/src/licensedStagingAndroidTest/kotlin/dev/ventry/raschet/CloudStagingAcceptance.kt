@@ -95,6 +95,8 @@ internal object CloudStagingAcceptance {
                         restored.importJson(decrypted.toString(Charsets.UTF_8))
                         assertEquals(expectedJson,restored.exportJson())
                         val id=restored.clients().single().id
+                        assertTrue(ClientDirectory(restored).favorite(id))
+                        assertEquals(25000L,ClientDirectory(restored).debtLimit(id))
                         assertEquals(10000L,LedgerStore.balance(restored.entriesForClient(id),id))
                     } finally { decrypted.fill(0) }
                 }
