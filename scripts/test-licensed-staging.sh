@@ -81,6 +81,34 @@ test "$expired" = 1
 transfer_phase expiredNewInstallation
 echo RASCHET_TRANSFER_RESTORE_EXPIRY_PASS
 
+# CE-03: a fresh trial and an actual emulator reboot. Never use a physical device.
+sid="$(python3 -c 'from uuid import uuid4; print(uuid4())')"
+auto_code="$(issue_code trial)"
+echo "::add-mask::$auto_code"
+adb shell am instrument -w -e class 'dev.ventry.raschet.AutoBackupStagingTest#prepareBeforeReboot' \
+  -e activation "$auto_code" dev.ventry.raschet.licensedstaging.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/auto-before-reboot.txt"
+grep -Eq 'OK \(1 test\)' "$RUNNER_TEMP/auto-before-reboot.txt"
+boot_before="$(adb shell settings get global boot_count | tr -d '\r')"
+[[ "$boot_before" =~ ^[0-9]+$ ]]
+adb reboot
+timeout 180 adb wait-for-device
+boot_ready=false
+for attempt in $(seq 1 90); do
+  if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]] &&
+     adb shell pm path dev.ventry.raschet.licensedstaging >/dev/null 2>&1; then
+    boot_ready=true; break
+  fi
+  sleep 2
+done
+[[ "$boot_ready" = true ]]
+boot_after="$(adb shell settings get global boot_count | tr -d '\r')"
+[[ "$boot_after" =~ ^[0-9]+$ && "$boot_after" -gt "$boot_before" ]]
+adb reverse tcp:18444 tcp:18444
+adb shell am instrument -w -e class 'dev.ventry.raschet.AutoBackupStagingTest#recoverAfterReboot' \
+  dev.ventry.raschet.licensedstaging.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/auto-after-reboot.txt"
+grep -Eq 'OK \(1 test\)' "$RUNNER_TEMP/auto-after-reboot.txt"
+echo RASCHET_AUTO_BACKUP_REBOOT_AND_RECOVERY_PASS
+
 # Exercise restoration using a real Android Bundle on the same emulator.
 adb shell am instrument -w -e class dev.ventry.raschet.presentation.BookFiltersRestoreTest \
   dev.ventry.raschet.licensedstaging.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/raschet-filter-restore-test.txt"
