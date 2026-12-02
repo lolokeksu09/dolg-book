@@ -1,6 +1,9 @@
 package dev.ventry.raschet.sync
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import android.database.sqlite.SQLiteDatabase
+import java.io.File
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -56,5 +59,62 @@ class SharedBookTeamHttpInstrumentedTest {
         assertEquals(change.operation.toString(),JSONObject(wire2.sent.toString("UTF-8")).getString("operation_id"))
         assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.DENIED),
             api("/team",404,"").first.roster(book,token))
+    }
+
+    @Test fun repositoryChecksCurrentDeviceRoleBeforeManagement(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="team-test-${UUID.randomUUID()}.db"
+        val id=SharedBookOutbox.Identity(UUID.randomUUID(),UUID.randomUUID())
+        val member=UUID.randomUUID()
+        val identity=SharedBookSecretVault.Identity(id.book,id.device,1)
+        val vault=SharedBookSecretVault(context)
+        val key=SharedBookCipher.newBookKey()
+        val token=ByteArray(32){7}
+        try{
+            SharedBookSecretVault.Secrets(key.copyOf(),token.copyOf()).use{vault.enroll(identity,it)}
+            SharedBookOutbox(context,name).use{out->
+                out.initialize(id,1,1)
+                var role="reader"
+                var device=id.device
+                var requests=mutableListOf<String>()
+                val http=SharedBookTeamHttp{path->
+                    requests.add(path)
+                    val response=when{
+                        path.endsWith("/self")->"""{"device_id":"$device","role":"$role","revision":1,"epoch":1}"""
+                        path.endsWith("/team")->"""{"revision":1,"epoch":1,"devices":[{"device_id":"${id.device}","role":"owner","revoked":false},{"device_id":"$member","role":"editor","revoked":false}],"invites":[]}"""
+                        path.endsWith("/team/audit")->"""{"events":[]}"""
+                        path.endsWith("/role")->"""{"status":"ok"}"""
+                        else->error("Unexpected request")
+                    }
+                    Wire(path,200,response)
+                }
+                val repository=SharedBookTeamRepository(id,out,vault,http)
+                val change=SharedBookTeamHttp.Change(UUID.randomUUID(),member,SharedBookTeamHttp.Role.EDITOR,SharedBookTeamHttp.Role.READER)
+                val reader=repository.load() as SharedBookTeamHttp.Result.Ok
+                assertNull(reader.value.roster)
+                assertEquals(1,requests.size)
+                requests.clear()
+                assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.DENIED),repository.change(change))
+                assertEquals(1,requests.size)
+                role="editor"
+                requests.clear()
+                assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.DENIED),repository.cancel(UUID.randomUUID()))
+                assertEquals(1,requests.size)
+                role="owner"
+                requests.clear()
+                assertEquals(2,(repository.load() as SharedBookTeamHttp.Result.Ok).value.roster!!.devices.size)
+                assertEquals(3,requests.size)
+                requests.clear()
+                assertEquals(SharedBookTeamHttp.Result.Ok(Unit),repository.change(change))
+                assertEquals(2,requests.size)
+                device=UUID.randomUUID()
+                requests.clear()
+                assertEquals(SharedBookTeamHttp.Result.Failed(SharedBookTeamHttp.Error.CONFLICT),repository.change(change))
+                assertEquals(1,requests.size)
+            }
+        }finally{
+            key.fill(0);token.fill(0);vault.forget(identity)
+            SQLiteDatabase.deleteDatabase(File(context.noBackupFilesDir,name))
+        }
     }
 }
