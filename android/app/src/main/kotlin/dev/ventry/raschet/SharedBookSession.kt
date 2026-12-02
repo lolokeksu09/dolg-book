@@ -8,6 +8,8 @@ import dev.ventry.raschet.sync.SharedBookTeamHttp.Role
 import java.security.KeyPair
 import java.security.PublicKey
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * One explicitly bound in-process session for the isolated integration path.
@@ -30,6 +32,9 @@ internal class SharedBookSession(
     private val conflict=SharedBookConflictResolver(ledger,outbox,vault,http)
     private val lock=Any()
     @Volatile private var closed=false
+    data class SyncState(val running:Boolean=false,val result:SharedBookBackgroundCycle.Result?=null)
+    private val mutableSync=MutableStateFlow(SyncState())
+    val syncState=mutableSync.asStateFlow()
     init { ledger.bindSharedWriteAuthority(authority) }
 
     private fun available()=!closed&&enabled()
@@ -62,6 +67,12 @@ internal class SharedBookSession(
     /** Access check + at most one snapshot request. Readers never queue or upload.
      * Permission remains frozen after any cycle; UI must refresh before editing. */
     fun sync(stopped:()->Boolean={false}):SharedBookBackgroundCycle.Result=synchronized(lock){
+        mutableSync.value=SyncState(running=true)
+        val result=try{syncInternal(stopped)}catch(_:Exception){SharedBookBackgroundCycle.Result.NEEDS_REVIEW}
+        mutableSync.value=SyncState(result=result)
+        result
+    }
+    private fun syncInternal(stopped:()->Boolean):SharedBookBackgroundCycle.Result=synchronized(lock){
         freeze()
         if(!available())return@synchronized SharedBookBackgroundCycle.Result.DISABLED
         if(journal.hasRequest(id))return@synchronized SharedBookBackgroundCycle.Result.NEEDS_REVIEW

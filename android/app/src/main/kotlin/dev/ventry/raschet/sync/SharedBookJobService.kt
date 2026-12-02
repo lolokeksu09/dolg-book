@@ -17,17 +17,19 @@ internal abstract class SharedBookJobService:JobService() {
     private val active=HashMap<Int,Active>()
     private val executor=Executors.newSingleThreadExecutor()
     protected abstract fun optedIn():Boolean
-    protected abstract fun execute(stopped:()->Boolean):SharedBookBackgroundCycle.Result
+    /** Capture the exact session at job start, not after queued work begins. */
+    protected abstract fun task():((()->Boolean)->SharedBookBackgroundCycle.Result)?
 
     final override fun onStartJob(params:JobParameters):Boolean {
         if(!optedIn())return false
         if(params.jobId!=SharedBookJobPlan.PERIODIC_ID && params.jobId!=SharedBookJobPlan.CHANGE_ID)return false
+        val work=task() ?:return false
         val run=Active(params)
         active.put(params.jobId,run)?.canceled?.set(true)
         executor.execute {
             val result=try {
                 if(run.canceled.get()) SharedBookBackgroundCycle.Result.STOPPED
-                else execute { run.canceled.get() }
+                else work { run.canceled.get() }
             } catch(_:Exception) {
                 // Unknown storage/config failures require inspection, not an unbounded retry loop.
                 SharedBookBackgroundCycle.Result.NEEDS_REVIEW

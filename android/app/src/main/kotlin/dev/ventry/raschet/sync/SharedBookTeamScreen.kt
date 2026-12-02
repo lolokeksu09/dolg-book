@@ -35,7 +35,7 @@ internal fun SharedBookTeamScreen(state:SharedBookTeamViewModel.State,
         state.overview?.let{data->
             Text("Ваш доступ: ${data.self.role.label}",style=MaterialTheme.typography.titleMedium)
             if(data.self.role!=Role.OWNER){
-                Text(if(data.self.role==Role.READER)"Только просмотр общей книги." else "Можно изменять общую книгу.")
+                Text(if(data.self.role==Role.READER)"Только просмотр общей книги." else "Роль разрешает изменение книги; для записи требуется актуальная проверка доступа.")
                 Text("Управление командой доступно владельцу.")
             }
             data.roster?.let{roster->
