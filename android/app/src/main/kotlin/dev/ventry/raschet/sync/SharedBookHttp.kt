@@ -117,4 +117,80 @@ internal class SharedBookHttp(private val openConnection: (String) -> HttpsURLCo
             return Upload.InvalidResponse
         } finally { connection?.disconnect() }
     }
+
+    sealed interface Download {
+        class Snapshot(val revision: Long, val epoch: Long, val envelope: ByteArray) : Download
+        data object Retry : Download
+        data object AccessDenied : Download
+        data object InvalidResponse : Download
+        data object TlsRejected : Download
+    }
+
+    private fun headerNumber(c: HttpsURLConnection, name: String): Long {
+        val text = requireNotNull(c.getHeaderField(name))
+        val number = text.toLong()
+        require(number >= 0 && text == number.toString())
+        return number
+    }
+
+    /** Only fetch from the same trusted fixed-origin connection factory as upload. */
+    fun download(book: UUID, deviceToken: ByteArray): Download {
+        require(book != UUID(0, 0) && deviceToken.size == 32)
+        val path = "/v2/books/$book/snapshot"
+        var connection: HttpsURLConnection? = null
+        try {
+            val c = openConnection(path)
+            connection = c
+            require(c.url.protocol == "https" && c.url.path == path &&
+                c.url.userInfo == null && c.url.query == null && c.url.ref == null)
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 8000
+            c.readTimeout = 25000
+            c.useCaches = false
+            c.requestMethod = "GET"
+            c.setRequestProperty("Authorization", "Bearer " + hex(deviceToken))
+            c.setRequestProperty("Accept-Encoding", "identity")
+            return when (c.responseCode) {
+                200 -> {
+                    require(c.contentType?.substringBefore(';')?.trim() == "application/octet-stream")
+                    val revision = headerNumber(c, "X-Book-Revision")
+                    val epoch = headerNumber(c, "X-Key-Epoch")
+                    require(epoch > 0)
+                    val limit = if (revision == 0L) 0 else SharedBookCipher.MAX
+                    val length = c.contentLengthLong
+                    require(length in -1L..limit.toLong())
+                    val bytes = c.inputStream.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            require(n <= limit - out.size()) { "Snapshot exceeds limit." }
+                            out.write(buffer, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                    if (length >= 0) require(bytes.size.toLong() == length)
+                    if (revision == 0L) require(bytes.isEmpty())
+                    else {
+                        val binding = SharedBookCipher.inspect(bytes)
+                        require(binding.book == book && binding.epoch == epoch &&
+                            binding.acceptedRevision == revision)
+                    }
+                    Download.Snapshot(revision, epoch, bytes)
+                }
+                401,403,404 -> Download.AccessDenied
+                408,425,429,in 500..599 -> Download.Retry
+                else -> Download.InvalidResponse
+            }
+        } catch (_: SSLException) {
+            return Download.TlsRejected
+        } catch (_: IOException) {
+            return Download.Retry
+        } catch (_: IllegalArgumentException) {
+            return Download.InvalidResponse
+        } catch (_: IllegalStateException) {
+            return Download.InvalidResponse
+        } finally { connection?.disconnect() }
+    }
 }
