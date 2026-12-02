@@ -40,7 +40,7 @@ internal class SharedBookEpochHandoff(context:Context,private val outbox:SharedB
             is Result.Failed->return r
         }
         if(self.device!=id.device||(self.role==Role.OWNER)!=owner||self.epoch!=epoch||
-            self.revision<minRevision)return Result.Failed(Error.CONFLICT)
+            self.revision<maxOf(minRevision,before.state.revision))return Result.Failed(Error.CONFLICT)
         val snapshot=when(val r=http.download(id.book,secret.deviceToken)){
             is SharedBookHttp.Download.Snapshot->r
             SharedBookHttp.Download.Retry->return Result.Failed(Error.RETRY)
@@ -62,7 +62,7 @@ internal class SharedBookEpochHandoff(context:Context,private val outbox:SharedB
         // If interrupted here, old state still points at old key. Retry verifies
         // existing new secret, never overwrites it.
         storeActive(nextId,secret)
-        if(before.state==target)return Result.Ok(target)
+        if(before.state.epoch==target.epoch)return Result.Ok(before.state) // cleanup retry; normal sync owns later revisions
         if(!outbox.advanceUnchangedEpoch(id,before,target))return Result.Failed(Error.CONFLICT)
         return Result.Ok(target)
     }
