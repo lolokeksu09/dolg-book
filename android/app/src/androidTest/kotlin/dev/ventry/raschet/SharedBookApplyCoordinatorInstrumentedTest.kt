@@ -93,12 +93,13 @@ class SharedBookApplyCoordinatorInstrumentedTest {
             SharedBookOutbox(c,name).use { out ->
                 out.initialize(id,1,0);out.enqueue(id,payload)
                 // Reconstruct the exact v1 schema by removing only the two added tables.
+                out.writableDatabase.execSQL("DROP TABLE conflict_apply")
                 out.writableDatabase.execSQL("DROP TABLE remote_apply")
                 out.writableDatabase.execSQL("DROP TABLE baseline")
                 out.writableDatabase.version=1
             }
             SharedBookOutbox(c,name).use { out ->
-                assertEquals(2,out.writableDatabase.version)
+                assertEquals(3,out.writableDatabase.version)
                 assertEquals(SharedBookOutbox.State(1,0),out.state(id))
                 assertArrayEquals(payload,out.pending(id)!!.envelope)
                 assertNull(out.baseline(id));assertNull(out.intent(id))
