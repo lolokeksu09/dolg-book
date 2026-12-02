@@ -81,4 +81,48 @@ internal class SharedBookApplyCoordinator(private val ledger:LedgerStore,private
         outbox.finishRemote(id,value)
         counts
     }
+
+    /** Merge only the exact reviewed snapshots. Remote baseline and merged local
+     * content are distinct: the next capture queues the merged difference. */
+    fun applyConflict(review:SharedBookConflictResolver.Result.Ready,key:ByteArray,
+        recovery:RecoveryVault,afterLedgerCommit:()->Unit={}):IntArray=synchronized(lock) {
+        val id=review.id
+        check(outbox.intent(id)==null && outbox.baseline(id)==review.before &&
+            SharedBookConflictResolver.samePending(outbox.pending(id),review.pending))
+        require(review.remoteBinding.book==id.book &&
+            review.remoteBinding.epoch==review.before.state.epoch &&
+            review.remoteBinding.acceptedRevision>review.before.state.revision)
+        val remote=SharedBookConflictMerge.normalize(SharedBookConflictResolver.decode(
+            review.remoteEnvelope,review.remoteBinding,key))
+        check(SharedBookGuardedApply.fingerprint(remote)==review.remoteFingerprint)
+        val sent=SharedBookConflictResolver.decode(review.pending.envelope,review.pending.binding,key)
+        val db=ledger.writableDatabase
+        val before=SharedBookGuardedApply.canonical(db)
+        check(SharedBookGuardedApply.fingerprint(before)==review.localFingerprint) { "Local review expired." }
+        val merged=SharedBookConflictMerge.merge(remote,sent,before)
+        check(SharedBookGuardedApply.fingerprint(merged.canonical)==review.mergedFingerprint)
+        val target=SharedBookOutbox.Baseline(
+            SharedBookOutbox.State(review.before.state.epoch,review.remoteBinding.acceptedRevision),
+            review.remoteFingerprint)
+        val value=SharedBookOutbox.ApplyIntent(review.remoteBinding.operation,review.before,target)
+        check(priorMarker(readMarker(db,id),value))
+        outbox.prepareConflict(id,value,review.pending.binding.operation,review.pending.digest)
+        // If backup fails, the intent is recoverable and the old pending bytes survive.
+        recovery.createJson(before)
+        val counts=run {
+            db.beginTransaction()
+            try {
+                check(SharedBookGuardedApply.fingerprint(SharedBookGuardedApply.canonical(db))==review.localFingerprint)
+                val result=java.io.StringReader(merged.canonical).use{LedgerJson.restore(db,it)}
+                check(SharedBookGuardedApply.fingerprint(SharedBookGuardedApply.canonical(db))==review.mergedFingerprint)
+                mark(db,id,value)
+                db.setTransactionSuccessful()
+                result
+            } finally { db.endTransaction() }
+        }
+        afterLedgerCommit()
+        check(readMarker(db,id)==value)
+        outbox.finishRemote(id,value)
+        counts
+    }
 }

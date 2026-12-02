@@ -42,12 +42,12 @@ internal object SharedBookGuardedApply {
         override fun close() {}
         fun result():String = text.toString()
     }
-    private fun canonical(db:SQLiteDatabase):String {
+    internal fun canonical(db:SQLiteDatabase):String {
         val writer=BoundedWriter()
         LedgerJson.write(db,writer)
         return writer.result()
     }
-    private fun fingerprint(json:String):String {
+    internal fun fingerprint(json:String):String {
         val bytes=json.toByteArray(Charsets.UTF_8)
         try {
             require(bytes.size<=SharedBookCipher.MAX_PLAIN) { "Книга слишком большая для синхронизации." }
