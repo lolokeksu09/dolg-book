@@ -47,6 +47,19 @@ class BookFileServiceInstrumentedTest {
                 val day = LocalDate.now()
                 BookFileService.execute(app, FileTask.Report(uri(report), day, day), book)
                 assertTrue(report.readText().contains("123,45"))
+                val periods = PeriodClose.select(PeriodClose.Kind.WEEK, 0, day)
+                for ((index, period) in listOf(periods.current, periods.previous).withIndex()) {
+                    val target = File(dir, "period-" + index + ".csv")
+                    val pending = PendingFileRequests()
+                    pending.report(period.from, period.to)
+                    val task = requireNotNull(pending.consume(ActivityRequests.REQUEST_REPORT, true, true, uri(target), preferences, "QA"))
+                    assertTrue(task is FileTask.Report)
+                    BookFileService.execute(app, task, book)
+                    val exported = target.readText()
+                    assertTrue(exported.contains("Период;" + period.from + ";" + period.to))
+                    assertTrue(exported.contains(if (index == 0) "Записано долгов;123,45" else "Записано долгов;0,00"))
+                    assertNull(pending.consume(ActivityRequests.REQUEST_REPORT, true, true, uri(target), preferences, "QA"))
+                }
                 BookFileService.execute(app, FileTask.Pdf(uri(pdf), client.id, "Ventry QA"), book)
                 val signature = ByteArray(4)
                 java.io.DataInputStream(pdf.inputStream()).use { it.readFully(signature) }

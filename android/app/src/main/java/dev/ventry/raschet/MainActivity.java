@@ -705,11 +705,14 @@ public final class MainActivity extends ComponentActivity {
         return ReportCompose.create(this,data,filters.getReport().getFrom(),filters.getReport().getTo(),filters.getReport().getLimit(),
                 ()->choosePeriod(true),()->{
                     filters.openReportHistory();bookNavigation.show(Screen.HISTORY);render();
-                },this::exportReport,filters::setReportLimit);
+                },this::exportReport,filters::setReportLimit,this::exportReportPeriod);
     }
     private void exportReport(){
-        pendingFiles.report(filters.getReport().getFrom(),filters.getReport().getTo());
-        launchFileRequest(REQUEST_REPORT,createDocument("text/csv","raschet-report-"+filters.getReport().getFrom()+"-"+filters.getReport().getTo()+".csv"));
+        exportReportPeriod(filters.getReport().getFrom(),filters.getReport().getTo());
+    }
+    private void exportReportPeriod(LocalDate from,LocalDate to){
+        pendingFiles.report(from,to);
+        launchFileRequest(REQUEST_REPORT,createDocument("text/csv","raschet-report-"+from+"-"+to+".csv"));
     }
     private View historyView(BookScreenData data) {
         return HistoryCompose.create(this,data,filters.getHistory().getClientId(),filters.getHistory().getQuery(),filters.getHistory().getFrom(),filters.getHistory().getTo(),filters.getHistory().getFilter(),
