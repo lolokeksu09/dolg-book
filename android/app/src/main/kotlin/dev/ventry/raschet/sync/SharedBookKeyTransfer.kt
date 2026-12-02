@@ -114,4 +114,32 @@ internal object SharedBookKeyTransfer {
         }
         return plain
     }
+
+    private val proofDomain="VENTRY-ENROLLMENT-PROOF-V1\u0000".toByteArray(Charsets.US_ASCII)
+    /** Independent random proof, signed together with exact VKT1 bytes.
+     * Never disclose decrypted challenge unless the trusted sender signed it. */
+    fun sealProof(proof:ByteArray,packet:ByteArray,sender:KeyPair,recipient:PublicKey):ByteArray {
+        require(proof.size==32 && packet.size in 527..606)
+        checkEc(sender.private);checkRsa(recipient)
+        val ciphertext=rsa(Cipher.ENCRYPT_MODE,recipient).doFinal(proof)
+        val signature=Signature.getInstance("SHA256withECDSA").run{
+            initSign(sender.private);update(proofDomain);update(packet);update(ciphertext);sign()
+        }
+        require(ciphertext.size==RSA_BYTES && signature.size in 1..MAX_SIGNATURE)
+        return ciphertext+ByteBuffer.allocate(2).putShort(signature.size.toShort()).array()+signature
+    }
+    fun openProof(challenge:ByteArray,packet:ByteArray,trustedSender:PublicKey,recipient:KeyPair):ByteArray {
+        require(challenge.size in 387..466 && packet.size in 527..606)
+        checkEc(trustedSender);checkRsa(recipient.private)
+        val length=ByteBuffer.wrap(challenge,RSA_BYTES,2).short.toInt() and 65535
+        require(length in 1..MAX_SIGNATURE && challenge.size==RSA_BYTES+2+length)
+        val valid=Signature.getInstance("SHA256withECDSA").run{
+            initVerify(trustedSender);update(proofDomain);update(packet);update(challenge,0,RSA_BYTES)
+            verify(challenge,RSA_BYTES+2,length)
+        }
+        require(valid){"Invalid enrollment challenge signature."}
+        val plain=rsa(Cipher.DECRYPT_MODE,recipient.private).doFinal(challenge,0,RSA_BYTES)
+        if(plain.size!=32){plain.fill(0);error("Invalid proof size.")}
+        return plain
+    }
 }
