@@ -41,7 +41,7 @@ internal class SharedBookTeamViewModel(private val repository:SharedBookTeamOper
         val from=d.role ?:return
         if(from==Role.OWNER)return
         val to=if(from==Role.EDITOR)Role.READER else Role.EDITOR
-        mutable.value=s.copy(confirm=Action.Change(SharedBookTeamHttp.Change(UUID.randomUUID(),device,from,to)))
+        mutable.value=s.copy(confirm=Action.Change(SharedBookTeamHttp.Change(UUID.randomUUID(),device,from,to,d.roleVersion)))
     }
     fun requestCancel(transfer:UUID){
         val s=mutable.value

@@ -71,3 +71,7 @@ REQ-LIC-1: explicit binding of book/device to expected installation/subscription
 ## Audit M-06a — prove conflict ancestry before union
 
 Conflict review AND confirmation now require the exact canonical fingerprint of the acknowledged baseline, reconstructed only from identical common client/entry rows and identical auxiliary arrays. Any missing ancestor row, changed order or ambiguous common additions fail closed with ANCESTOR_UNPROVEN. The local DB and pending ciphertext remain untouched on rejection. This intentionally rejects some otherwise mergeable histories; a durable authenticated ancestor snapshot or explicit manual reconciliation would be needed for broader cases. Existing exact-id, per-client prefix, backup and journal guards remain. Regression tests cover missing rows and unrelated common subsets; execution pending on changed head.
+
+## Audit M-06b — role generation
+
+The CI v2 roster includes mandatory nonnegative per-device role_version. Android captures it from the reviewed roster when creating a role command; retries preserve operation ID, expected role and exact generation. Missing/invalid versions fail closed, HTTP 409 requires refresh, never auto-rebase a stale action. Ventry #139 adds the count-backed monotonic generation, checked SQL mutation and ABA/replay regression in its isolated CI database; legacy direct role mutation grant revoked. No financial revision change, no production deployment. Coordinated CI pending.
