@@ -1,6 +1,16 @@
 # Точка продолжения
 
-## Снимок 28.11.2026
+## Состояние на 3 декабря 2026 года
+
+| Что проверять | Результат |
+|---|---|
+| Исходники Android | [PR #83](https://github.com/lolokeksu09/dolg-book/pull/83) вошёл в `main` на `06ec7e2`. [Профиль этой ревизии](https://github.com/lolokeksu09/dolg-book/blob/06ec7e25559b3ef22b50555c32cfa3efb2900080/android/release-profile.properties) задаёт `0.31.0-beta.36`, versionCode 71. |
+| Проверки этой ревизии | [Контракт Kotlin/Rust](https://github.com/lolokeksu09/dolg-book/actions/runs/47056774414) прошёл. [Сборка подписанного APK](https://github.com/lolokeksu09/dolg-book/actions/runs/47056775553) остановилась до компиляции: Maven Central вернул HTTP 429 при загрузке зависимостей Gradle. |
+| Подписанный кандидат для приёмки | `0.31.0-beta.28`, versionCode 63, ревизия `afb7240`. [Успешная сборка](https://github.com/lolokeksu09/dolg-book/actions/runs/46916117404) · [Артефакт Raschet-licensed-candidate](https://github.com/lolokeksu09/dolg-book/actions/runs/46916117404/artifacts/15624263486). Срок хранения по данным GitHub — до 9 декабря, 18:37 МСК. Этот APK собран до интеграции #83. |
+
+Для приёмки beta.36 нужен успешный запуск подписанной сборки на `06ec7e2` и [проверка APK](RASCHET-ACCEPTANCE.md). Сценарии сотрудников и выдача через Delivery требуют отдельной приёмки.
+
+## История работ с 28 ноября 2026 года
 - Автокопирование добавлено в PR #31 (7/7 CI); [main contract](https://github.com/lolokeksu09/dolg-book/actions/runs/46123275955) success. Автокопирование использует слот 3, ручные копии — слоты 1 и 2. Физический JobScheduler/Keystore ещё не принят.
 - Единый подписанный APK `0.31.0-beta.3` / `38`: [Actions 46148807987](https://github.com/lolokeksu09/dolg-book/actions/runs/46148807987) success, exact revision `91bfbe76b8c519f336e0124087caa351d7aee733`; [артефакт 15265081013](https://github.com/lolokeksu09/dolg-book/actions/runs/46148807987/artifacts/15265081013), ZIP SHA-256 `71293a90491df8c0f91aa38ebdaff3b482cc7c97248e1754813b0ffd7841563b`, доступен до 05.12.2026 16:19 МСК. Физическая [приёмка](RASCHET-ACCEPTANCE.md) и утверждение в Delivery отдельно.
 - Ventry owner подтвердил schema 007, private/public cloud ready и 404 синтетических отказов. Реальный клиент, перенос, restore и expiry — не проверены.
