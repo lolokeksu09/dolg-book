@@ -39,6 +39,19 @@ object LicenseManager {
             LicensePolicy.permits(c,a,LicenseVault.now(context))
         }catch(_:Exception){false}
     }
+    /** Local verified projection only; never export refresh/activation secrets
+     * to the shared-book transport. Does not confer a server-side book grant. */
+    internal data class SharedIdentity(val installation:String,val subscription:String,val active:Boolean)
+    internal fun sharedIdentity(context:Context):SharedIdentity?=synchronized(lock){
+        if(!BuildConfig.LICENSE_REQUIRED)return@synchronized null
+        try{
+            val r=LicenseVault(context).read()?:return@synchronized null
+            if(r.pendingCode!=null)return@synchronized null
+            val c=claims(r)?:return@synchronized null
+            val a=r.anchor?:return@synchronized null
+            SharedIdentity(c.installation,c.subscription,LicensePolicy.permits(c,a,LicenseVault.now(context)))
+        }catch(_:Exception){null}
+    }
     internal data class Overview(val title:String,val detail:String,val subscription:String?=null,val allowed:Boolean=false)
     private fun localTime(seconds:Long)=Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",Locale("ru")))

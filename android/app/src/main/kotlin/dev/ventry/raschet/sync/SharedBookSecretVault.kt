@@ -16,8 +16,9 @@ import javax.crypto.spec.GCMParameterSpec
 /** Device-local wrapping only. Provisioning, active epoch selection and server revocation are external.
  * No backup, license, or recovery passphrase is reused. Never silently replace an enrolled epoch.
  */
-internal class SharedBookSecretVault(context: Context) {
-    private val root = File(context.noBackupFilesDir, "shared-book-v1")
+internal class SharedBookSecretVault(context: Context, private val purpose:Purpose=Purpose.ACTIVE) {
+    enum class Purpose(val namespace:String) { ACTIVE("shared-book-v1"), ENROLLMENT("shared-book-enrollment-v1"), ROTATION_OWNER("shared-book-rotation-owner-v1"), ROTATION_RECEIVED("shared-book-rotation-received-v1") }
+    private val root = File(context.noBackupFilesDir, purpose.namespace)
 
     data class Identity(val book: UUID, val device: UUID, val epoch: Long) {
         init { require(book != UUID(0, 0) && device != UUID(0, 0) && epoch > 0) }
@@ -35,7 +36,12 @@ internal class SharedBookSecretVault(context: Context) {
         private const val SIZE = 12 + 64 + 16
     }
 
-    private fun alias(id: Identity) = "raschet.shared-book.v1." + id.suffix
+    private fun alias(id: Identity) = (when(purpose) {
+        Purpose.ACTIVE -> "raschet.shared-book.v1."
+        Purpose.ENROLLMENT -> "raschet.shared-book.enrollment.v1."
+        Purpose.ROTATION_OWNER -> "raschet.shared-book.rotation.owner.v1."
+        Purpose.ROTATION_RECEIVED -> "raschet.shared-book.rotation.received.v1."
+    }) + id.suffix
     private fun file(id: Identity) = AtomicFile(File(root, id.suffix + ".bin"))
     private fun exists(file: AtomicFile) = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
 

@@ -68,7 +68,7 @@ internal class SharedBookConflictResolver(
                 val remote=SharedBookConflictMerge.normalize(decode(reply.envelope,binding,it.bookKey))
                 val sent=decode(pending.envelope,pending.binding,it.bookKey)
                 val local=SharedBookGuardedApply.canonical(ledger.writableDatabase)
-                val merge=SharedBookConflictMerge.merge(remote,sent,local)
+                val merge=SharedBookConflictMerge.merge(remote,sent,local,before.fingerprint)
                 if(outbox.intent(id)!=null || outbox.baseline(id)!=before ||
                     !samePending(outbox.pending(id),pending))return Result.NotReady
                 return Result.Ready(id,before,pending,binding,reply.envelope.copyOf(),

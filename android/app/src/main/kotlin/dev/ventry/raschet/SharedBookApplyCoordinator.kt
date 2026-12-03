@@ -28,7 +28,7 @@ internal class SharedBookApplyCoordinator(private val ledger:LedgerStore,private
     }
     private fun priorMarker(marker:SharedBookOutbox.ApplyIntent?,value:SharedBookOutbox.ApplyIntent):Boolean =
         marker==null || (marker.operation!=value.operation &&
-            marker.after.state.epoch==value.before.state.epoch &&
+            marker.after.state.epoch<=value.before.state.epoch &&
             marker.after.state.revision<=value.before.state.revision)
 
     private fun mark(db:SQLiteDatabase,id:SharedBookOutbox.Identity,value:SharedBookOutbox.ApplyIntent) {
@@ -99,7 +99,7 @@ internal class SharedBookApplyCoordinator(private val ledger:LedgerStore,private
         val db=ledger.writableDatabase
         val before=SharedBookGuardedApply.canonical(db)
         check(SharedBookGuardedApply.fingerprint(before)==review.localFingerprint) { "Local review expired." }
-        val merged=SharedBookConflictMerge.merge(remote,sent,before)
+        val merged=SharedBookConflictMerge.merge(remote,sent,before,review.before.fingerprint)
         check(SharedBookGuardedApply.fingerprint(merged.canonical)==review.mergedFingerprint)
         val target=SharedBookOutbox.Baseline(
             SharedBookOutbox.State(review.before.state.epoch,review.remoteBinding.acceptedRevision),

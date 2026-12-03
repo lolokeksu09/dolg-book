@@ -35,24 +35,46 @@ class SharedBookConflictInstrumentedTest {
         val common=debt("base","a",100)
         val remote=book(common,debt("remote","b",200))
         val local=book(common,debt("local","a",300))
-        val result=SharedBookConflictMerge.merge(remote,local,local)
+        val ancestor=SharedBookGuardedApply.fingerprint(SharedBookConflictMerge.normalize(book(common)))
+        val result=SharedBookConflictMerge.merge(remote,local,local,ancestor)
         assertEquals(3,result.operations)
         assertEquals(2,result.clients)
         val entries=JSONObject(result.canonical).getJSONArray("entries")
         assertEquals(listOf("base","remote","local"),List(entries.length()){entries.getJSONObject(it).getString("id")})
         try {
-            SharedBookConflictMerge.merge(book(common,debt("r","a",200)),local,local)
+            SharedBookConflictMerge.merge(book(common,debt("r","a",200)),local,local,ancestor)
             fail("Competing histories accepted")
         }catch(e:SharedBookConflictMerge.Blocked){assertEquals(SharedBookConflictMerge.Reason.FINANCIAL_HISTORY,e.reason)}
         try {
-            SharedBookConflictMerge.merge(book(debt("base","a",101)),local,local)
+            SharedBookConflictMerge.merge(book(debt("base","a",101)),local,local,ancestor)
             fail("Same ID changed")
         }catch(e:SharedBookConflictMerge.Blocked){assertEquals(SharedBookConflictMerge.Reason.DUPLICATE_ID,e.reason)}
         val changed=JSONObject(remote)
         changed.getJSONArray("clients").getJSONObject(0).put("name","Different")
         try {
-            SharedBookConflictMerge.merge(changed.toString(),local,local);fail("Metadata winner guessed")
+            SharedBookConflictMerge.merge(changed.toString(),local,local,ancestor);fail("Metadata winner guessed")
         }catch(e:SharedBookConflictMerge.Blocked){assertEquals(SharedBookConflictMerge.Reason.CLIENT_METADATA,e.reason)}
+    }
+
+    @Test fun missingAcknowledgedRowsCannotBeResurrectedByMerge(){
+        val kept=debt("kept","a",100)
+        val missing=debt("restored-away","b",200)
+        val ancestor=SharedBookGuardedApply.fingerprint(SharedBookConflictMerge.normalize(book(kept,missing)))
+        val remote=book(kept)
+        val local=book(kept,missing,debt("new","a",300))
+        try{
+            SharedBookConflictMerge.merge(remote,local,local,ancestor)
+            fail("Missing acknowledged operation was resurrected")
+        }catch(e:SharedBookConflictMerge.Blocked){
+            assertEquals(SharedBookConflictMerge.Reason.ANCESTOR_UNPROVEN,e.reason)
+        }
+        // Even a common subset cannot replace proof of the actual acknowledged book.
+        try{
+            SharedBookConflictMerge.merge(remote,remote,remote,ancestor)
+            fail("Common but unrelated book accepted")
+        }catch(e:SharedBookConflictMerge.Blocked){
+            assertEquals(SharedBookConflictMerge.Reason.ANCESTOR_UNPROVEN,e.reason)
+        }
     }
 
     private class Wire(path:String,val envelope:ByteArray):HttpsURLConnection(URL("https://localhost"+path)) {
