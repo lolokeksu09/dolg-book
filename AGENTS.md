@@ -1,5 +1,7 @@
 # Правила работы с проектом
 
+Начните с [REPO_MAP.md](REPO_MAP.md), чтобы найти исходники и проверки для конкретной задачи.
+
 > Для Android начать с PROJECT и docs/CONTINUATION, общий [ECOSYSTEM-STATUS](https://github.com/lolokeksu09/Ventry/blob/main/docs/ECOSYSTEM-STATUS.md). Не перечитывать все исторические планы и шаблоны.
 
 ## Источники и объём
