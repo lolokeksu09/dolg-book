@@ -76,7 +76,7 @@ class SharedBookRotationInstrumentedTest {
                 val team=SharedBookTeamHttp{path->
                     val response=if(path.endsWith("/self"))
                         """{"device_id":"${owner.device}","role":"owner","revision":2,"epoch":1}"""
-                    else """{"revision":2,"epoch":1,"devices":[{"device_id":"${owner.device}","role":"owner","revoked":false},{"device_id":"${survivor.device}","role":"reader","revoked":false},{"device_id":"$revoked","role":"editor","revoked":false}],"invites":[]}"""
+                    else """{"revision":2,"epoch":1,"devices":[{"device_id":"${owner.device}","role":"owner","revoked":false,"role_version":0},{"device_id":"${survivor.device}","role":"reader","revoked":false,"role_version":0},{"device_id":"$revoked","role":"editor","revoked":false,"role_version":0}],"invites":[]}"""
                     Wire(path,200,response.toByteArray())
                 }
                 val noNetwork=SharedBookHttp{error("Preparation must not upload")}

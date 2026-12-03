@@ -20,12 +20,12 @@ internal class SharedBookTeamHttp(private val connect:(String)->HttpsURLConnecti
         companion object { fun parse(s:String)=entries.singleOrNull{it.wire==s} ?: error("Unknown invitation status.") }
     }
     data class Self(val device:UUID,val role:Role,val revision:Long,val epoch:Long)
-    data class Device(val id:UUID,val role:Role?,val revoked:Boolean)
+    data class Device(val id:UUID,val role:Role?,val revoked:Boolean,val roleVersion:Long)
     data class Invite(val transfer:UUID,val device:UUID,val role:Role,val epoch:Long,val expires:OffsetDateTime,val status:InviteStatus)
     data class Roster(val revision:Long,val epoch:Long,val devices:List<Device>,val invites:List<Invite>)
     data class Event(val operation:UUID,val actor:UUID,val device:UUID,val before:Role,val after:Role,val changedAt:OffsetDateTime)
-    data class Change(val operation:UUID,val device:UUID,val expected:Role,val target:Role) {
-        init { require(operation!=UUID(0,0)&&device!=UUID(0,0)&&expected!=Role.OWNER&&target!=Role.OWNER&&expected!=target) }
+    data class Change(val operation:UUID,val device:UUID,val expected:Role,val target:Role,val expectedVersion:Long) {
+        init { require(operation!=UUID(0,0)&&device!=UUID(0,0)&&expected!=Role.OWNER&&target!=Role.OWNER&&expected!=target&&expectedVersion>=0) }
     }
     enum class Error { DENIED, CONFLICT, RETRY, INVALID, TLS }
     sealed interface Result<out T> {
@@ -109,11 +109,11 @@ internal class SharedBookTeamHttp(private val connect:(String)->HttpsURLConnecti
     fun roster(book:UUID,token:ByteArray)=call(book,token,"/team"){j->
         fields(j,"revision","epoch","devices","invites")
         val devices=rows(j.getJSONArray("devices"),64){d->
-            fields(d,"device_id","role","revoked")
+            fields(d,"device_id","role","revoked","role_version")
             val revoked=d.get("revoked") as? Boolean ?: error("Invalid revoked flag.")
             val r=if(d.isNull("role"))null else role(d,"role")
             require((r==null)==revoked)
-            Device(uuid(d,"device_id"),r,revoked)
+            Device(uuid(d,"device_id"),r,revoked,number(d,"role_version"))
         }
         require(devices.map{it.id}.toSet().size==devices.size&&devices.count{it.role==Role.OWNER}==1)
         val invites=rows(j.getJSONArray("invites"),256){i->
@@ -138,7 +138,7 @@ internal class SharedBookTeamHttp(private val connect:(String)->HttpsURLConnecti
     private fun ok(j:JSONObject){fields(j,"status");require(str(j,"status")=="ok")}
     fun change(book:UUID,token:ByteArray,value:Change)=call(book,token,"/team/${value.device}/role",
         JSONObject().put("operation_id",value.operation.toString()).put("expected_role",value.expected.wire)
-            .put("role",value.target.wire),::ok)
+            .put("role",value.target.wire).put("expected_role_version",value.expectedVersion),::ok)
     fun cancel(book:UUID,token:ByteArray,transfer:UUID):Result<Unit>{
         require(transfer!=UUID(0,0))
         return call(book,token,"/invites/$transfer/cancel",JSONObject(),::ok)

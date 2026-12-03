@@ -69,4 +69,6 @@
 
 - E-07 / M-06a audit: reject conflict merge unless reconstructed common canonical ancestor matches independently acknowledged fingerprint, including at confirmation. Existing positive merge and interruption tests updated; added missing ancestor regression. Source review only until new CI. No production activation; durable enrollment context, server-side license authorization and team role ABA protection remain.
 
+- E-07 / M-06b: mandatory role_version in Android roster and expected_role_version in mutation; same reviewed generation retained on retry, stale commands rejected by Ventry #139. Updated dependent team/rotation test fixtures, added invalid-generation and conflict assertions. No release-profile change; CI pending. Remaining: durable enrollment context, provisioning/license and production writer wiring.
+
 - E-07 / M-06c audit: isolated VEC1 authenticated recipient confirmation journal, immutable verified context and proof, explicit restart resume without private key, fail closed on missing/corrupt context. Prepared on the last verified Android revision independently of M-06b; no version/profile change. Test covers pre/post-commit loss and tamper; CI not yet verified. Trusted runtime enrollment selection and pre-verification/owner lifecycle remain separate.
