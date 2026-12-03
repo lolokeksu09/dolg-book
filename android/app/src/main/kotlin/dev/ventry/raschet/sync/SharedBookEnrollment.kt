@@ -16,6 +16,7 @@ internal class SharedBookEnrollment(context:Context,private val http:SharedBookE
     private val team:SharedBookTeamHttp){
     private val staging=SharedBookSecretVault(context,SharedBookSecretVault.Purpose.ENROLLMENT)
     private val active=SharedBookSecretVault(context)
+    private val journal=SharedBookEnrollmentJournal(context)
     companion object {
         private val lock=Any()
         class Prepared(val offer:SharedBookEnrollmentHttp.Offer,val proofDigest:String){
@@ -48,38 +49,78 @@ internal class SharedBookEnrollment(context:Context,private val http:SharedBookE
         }
         return response
     }
+    private fun confirm(value:SharedBookEnrollmentJournal.Intent,secret:SharedBookSecretVault.Secrets):Result<SharedBookTeamHttp.Self>{
+        val c=value.context
+        return when(val r=http.confirm(c,secret.deviceToken,value.invite,value.proof,value.packet)){
+            is Result.Failed->r
+            is Result.Ok->finish(c,value.role,secret.deviceToken,secret.bookKey)
+        }
+    }
+    private fun resumeVerified(value:SharedBookEnrollmentJournal.Intent,secret:SharedBookSecretVault.Secrets):Result<SharedBookTeamHttp.Self>{
+        // The confirmation may have committed even if the response was lost or
+        // the invitation expired. Do not fetch a different packet on retry.
+        val current=finish(value.context,value.role,secret.deviceToken,secret.bookKey)
+        if(current is Result.Failed&&current.error==Error.DENIED)return confirm(value,secret)
+        return current
+    }
+    private fun checked(block:()->Result<SharedBookTeamHttp.Self>):Result<SharedBookTeamHttp.Self> =
+        try{block()}
+        catch(_:java.security.GeneralSecurityException){Result.Failed(Error.INVALID)}
+        catch(_:IllegalArgumentException){Result.Failed(Error.INVALID)}
+        catch(_:IllegalStateException){Result.Failed(Error.CONFLICT)}
+        catch(_:java.io.IOException){Result.Failed(Error.RETRY)}
+
+    /** Resume only a previously authenticated intent selected by trusted local caller.
+     * No invitation, private key or network-supplied identity is required here.
+     * The caller still owns the fixed trusted origin and durable selection of
+     * the enrollment identity; this does not create an outbox or financial book. */
+    fun resume(stageId:SharedBookSecretVault.Identity):Result<SharedBookTeamHttp.Self> = synchronized(lock){
+        checked{
+            val secret=staging.read(stageId)?:return@checked Result.Failed(Error.CONFLICT)
+            secret.use{
+                val value=journal.read(stageId,it)?:return@checked Result.Failed(Error.CONFLICT)
+                value.use{request->resumeVerified(request,it)}
+            }
+        }
+    }
     fun accept(c:SharedBookKeyTransfer.Context,role:Role,token:ByteArray,invite:ByteArray,
         trustedOwner:PublicKey,recipient:KeyPair):Result<SharedBookTeamHttp.Self> = synchronized(lock){
         require(role!=Role.OWNER&&token.size==32&&invite.size==32&&!matches(token,invite))
-        // Separate namespace keyed by transfer; it is not readable as an active device credential.
         val stageId=SharedBookSecretVault.Identity(c.book,c.transfer,c.epoch)
-        try{
-            staging.read(stageId)?.use{
-                if(!matches(it.deviceToken,token))return@synchronized Result.Failed(Error.CONFLICT)
-                // A lost confirmation reply can be recovered even after invite expiry.
-                val recovered=finish(c,role,token,it.bookKey)
-                if(recovered is Result.Ok)return@synchronized recovered
-                if(recovered !is Result.Failed||recovered.error!=Error.DENIED)return@synchronized recovered
+        checked{
+            staging.read(stageId)?.use{secret->
+                if(!matches(secret.deviceToken,token))return@checked Result.Failed(Error.CONFLICT)
+                journal.read(stageId,secret)?.use{value->
+                    if(!value.matches(c,role,invite,trustedOwner,recipient.public))
+                        return@checked Result.Failed(Error.CONFLICT)
+                    return@checked resumeVerified(value,secret)
+                }
+                // A legacy or interrupted stage without authenticated context
+                // is not proof of the caller's role/pins. Verify a fresh offer.
             }
             val offer=when(val r=http.fetch(c,token,invite)){
                 is Result.Ok->r.value
-                is Result.Failed->return@synchronized r
+                is Result.Failed->return@checked r
             }
             val key=SharedBookKeyTransfer.open(offer.packet,c,trustedOwner,recipient)
             try{
                 val proof=SharedBookKeyTransfer.openProof(offer.challenge,offer.packet,trustedOwner,recipient)
                 try{
-                    // Persist authenticated key before any request can create server membership.
                     storeExact(staging,stageId,key,token)
-                    when(val r=http.confirm(c,token,invite,proof,offer.packet)){
-                        is Result.Failed->r
-                        is Result.Ok->finish(c,role,token,key)
+                    val secret=checkNotNull(staging.read(stageId))
+                    secret.use{
+                        SharedBookEnrollmentJournal.Intent(c,role,
+                            SharedBookKeyTransfer.fingerprint(trustedOwner),
+                            SharedBookKeyTransfer.fingerprint(recipient.public),
+                            invite.copyOf(),proof.copyOf(),offer.packet.copyOf()).use{value->
+                            // Both the staged secret and the authenticated exact
+                            // request must be durable before membership can commit.
+                            journal.save(stageId,it,value)
+                            confirm(value,it)
+                        }
                     }
                 }finally{proof.fill(0)}
             }finally{key.fill(0)}
-        }catch(_:java.security.GeneralSecurityException){Result.Failed(Error.INVALID)}
-        catch(_:IllegalArgumentException){Result.Failed(Error.INVALID)}
-        catch(_:IllegalStateException){Result.Failed(Error.CONFLICT)}
-        catch(_:java.io.IOException){Result.Failed(Error.RETRY)}
+        }
     }
 }
