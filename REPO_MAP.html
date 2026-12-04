@@ -1,0 +1,416 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карта репозиториев</title><style>
+
+/* ============ theme (validated palette — see dataviz references) ============ */
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface-1: #fcfcfb;
+  --surface-2: #f2f1ed;
+  --ink-1: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #898781;
+  --hairline: #e1e0d9;
+  --baseline: #c3c2b7;
+  --ring: rgba(11,11,11,0.10);
+  --grid-dot: #dddcd4;
+  --slot-1: #2a78d6; --slot-2: #1baf7a; --slot-3: #eda100; --slot-4: #008300;
+  --slot-5: #4a3aa7; --slot-6: #e34948; --slot-7: #e87ba4; --slot-8: #eb6834;
+  --c-other: #a5a39b;
+  --hatch: rgba(11,11,11,0.20);
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --surface-2: #232322;
+    --ink-1: #ffffff;
+    --ink-2: #c3c2b7;
+    --ink-3: #898781;
+    --hairline: #2c2c2a;
+    --baseline: #383835;
+    --ring: rgba(255,255,255,0.10);
+    --grid-dot: #262624;
+    --slot-1: #3987e5; --slot-2: #199e70; --slot-3: #c98500; --slot-4: #008300;
+    --slot-5: #9085e9; --slot-6: #e66767; --slot-7: #d55181; --slot-8: #d95926;
+    --c-other: #6b6a64;
+    --hatch: rgba(255,255,255,0.22);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface-1: #1a1a19;
+  --surface-2: #232322;
+  --ink-1: #ffffff;
+  --ink-2: #c3c2b7;
+  --ink-3: #898781;
+  --hairline: #2c2c2a;
+  --baseline: #383835;
+  --ring: rgba(255,255,255,0.10);
+  --grid-dot: #262624;
+  --slot-1: #3987e5; --slot-2: #199e70; --slot-3: #c98500; --slot-4: #008300;
+  --slot-5: #9085e9; --slot-6: #e66767; --slot-7: #d55181; --slot-8: #d95926;
+  --c-other: #6b6a64;
+  --hatch: rgba(255,255,255,0.22);
+}
+
+/* ============ base ============ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--page);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1480px; margin: 0 auto; padding: 0 28px; }
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+/* ============ header ============ */
+header.site { border-bottom: 1px solid var(--hairline); background: var(--surface-1); position: relative; }
+header.site::after {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: .5;
+  pointer-events: none;
+}
+.masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 30px 0 22px; position: relative; z-index: 1; flex-wrap: wrap; }
+.masthead h1 { font-family: var(--font-mono); font-size: clamp(24px, 3.4vw, 38px); font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; margin-top: 8px; }
+.masthead h1 .dim { color: var(--ink-3); font-weight: 450; }
+.meta-right { text-align: right; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.meta-right .snapshot { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.theme-btn { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--hairline); border-radius: 999px; padding: 4px 12px; color: var(--ink-2); background: var(--surface-1); }
+.theme-btn:hover { border-color: var(--baseline); color: var(--ink-1); }
+
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); position: relative; z-index: 1; border-top: 1px solid var(--hairline); }
+.stat { padding: 14px 18px 16px 18px; border-left: 1px solid var(--hairline); }
+.stat:first-child { border-left: none; padding-left: 0; }
+.stat .v { font-family: var(--font-mono); font-size: 26px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.15; }
+.stat .l { font-size: 11px; color: var(--ink-2); margin-top: 2px; }
+.stat .s { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); margin-top: 1px; }
+@media (max-width: 980px) { .stats { grid-template-columns: repeat(3, 1fr); } .stat:nth-child(4) { border-left: none; padding-left: 0; } }
+
+nav.tabs { display: flex; gap: 2px; position: relative; z-index: 1; overflow-x: auto; }
+nav.tabs button { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); padding: 12px 16px 10px; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav.tabs button:hover { color: var(--ink-1); }
+nav.tabs button[aria-selected="true"] { color: var(--ink-1); border-bottom-color: var(--ink-1); }
+
+/* ============ views ============ */
+main { padding: 26px 0 60px; }
+section.view { display: none; }
+section.view.active { display: block; animation: viewin .25s ease; }
+@keyframes viewin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.view-head h2 { font-family: var(--font-mono); font-size: 15px; font-weight: 600; }
+.view-head .sub { font-size: 12.5px; color: var(--ink-2); }
+
+/* ============ architecture ============ */
+.arch-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .arch-layout { grid-template-columns: 1fr; } }
+.graph-card { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; overflow-x: auto; }
+#graph { position: relative; min-width: 860px; background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); background-size: 22px 22px; }
+#graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#graph svg path { fill: none; stroke: var(--baseline); stroke-width: 1; opacity: .28; transition: opacity .15s, stroke .15s; }
+#graph.focused svg path { opacity: .05; }
+#graph.focused svg path.is-imports { stroke: var(--slot-1); stroke-width: 1.6; opacity: .95; }
+#graph.focused svg path.is-imported { stroke: var(--slot-8); stroke-width: 1.6; opacity: .95; }
+.gnode { position: absolute; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 7px; box-shadow: 0 1px 2px var(--ring); padding: 6px 10px 6px 13px; cursor: pointer; transition: opacity .15s, border-color .15s, transform .1s; user-select: none; }
+.gnode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 7px 0 0 7px; background: var(--kc, var(--c-other)); }
+.gnode.testpkg { border-style: dashed; }
+.gnode.testpkg::before { background: var(--c-other); }
+.gnode:hover { border-color: var(--baseline); transform: translateY(-1px); }
+.gnode.selected { border-color: var(--ink-1); box-shadow: 0 0 0 1px var(--ink-1), 0 2px 8px var(--ring); }
+#graph.focused .gnode.dimmed { opacity: .3; }
+.gnode .gname { display: block; font-family: var(--font-mono); font-size: 12.5px; font-weight: 620; line-height: 1.3; }
+.gnode .gmeta { display: block; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-3); line-height: 1.4; }
+.row-label { position: absolute; left: 10px; font-family: var(--font-mono); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); opacity: .8; user-select: none; }
+.graph-legend { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--hairline); font-size: 11px; color: var(--ink-2); position: sticky; left: 0; }
+.graph-legend .li { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 8px; border-radius: 2px; display: inline-block; }
+.sw.line { height: 2px; border-radius: 1px; }
+.sw.dashed { border: 1px dashed var(--ink-3); background: transparent; height: 10px; }
+.tooling-strip { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tooling-strip .chip { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 2px 10px; background: var(--surface-1); cursor: default; }
+.tooling-strip .chip:hover { border-color: var(--baseline); color: var(--ink-1); }
+
+.panel { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; padding: 18px 18px 20px; position: sticky; top: 16px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.panel h3 { font-family: var(--font-mono); font-size: 17px; font-weight: 650; margin: 3px 0 2px; overflow-wrap: anywhere; }
+.panel .badges { display: flex; gap: 6px; margin: 6px 0 10px; flex-wrap: wrap; }
+.badge { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--hairline); color: var(--ink-2); }
+.badge.kind { border-color: var(--kc); color: var(--kc); }
+.panel p.purpose { font-size: 13px; color: var(--ink-1); }
+.panel .runtime { font-size: 12px; color: var(--ink-2); margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--hairline); }
+.panel .pstats { display: flex; margin: 12px 0; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; }
+.panel .pstats div { flex: 1; padding: 8px 10px; border-left: 1px solid var(--hairline); }
+.panel .pstats div:first-child { border-left: none; }
+.panel .pstats .v { font-family: var(--font-mono); font-size: 15px; font-weight: 620; }
+.panel .pstats .l { font-size: 9.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; }
+.panel h4 { font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 16px 0 6px; }
+.panel ul.areas { list-style: none; }
+.panel ul.areas li { font-size: 12px; color: var(--ink-2); padding: 5px 0 5px 14px; border-left: 2px solid var(--hairline); margin-bottom: 4px; }
+.panel ul.areas li b { font-family: var(--font-mono); font-weight: 620; color: var(--ink-1); font-size: 11.5px; }
+.dep-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.dep-chips button { font-family: var(--font-mono); font-size: 11px; padding: 2px 9px; border: 1px solid var(--hairline); border-radius: 999px; color: var(--ink-2); background: var(--surface-1); }
+.dep-chips button:hover { border-color: var(--slot-1); color: var(--slot-1); }
+.dep-chips.rev button:hover { border-color: var(--slot-8); color: var(--slot-8); }
+.explore-btn { margin-top: 16px; width: 100%; font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 9px 12px; border-radius: 8px; background: var(--ink-1); color: var(--page); transition: transform .1s; }
+.explore-btn:hover { transform: translateY(-1px); }
+.flow-steps { list-style: none; counter-reset: fs; }
+.flow-steps li { counter-increment: fs; position: relative; padding: 6px 0 6px 34px; font-size: 12.5px; color: var(--ink-2); }
+.flow-steps li b { color: var(--ink-1); font-family: var(--font-mono); font-size: 12px; }
+.flow-steps li::before { content: counter(fs, decimal-leading-zero); position: absolute; left: 0; top: 8px; font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: 4px; padding: 0 4px; }
+details.story { margin-top: 14px; }
+details.story summary { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); cursor: pointer; text-transform: uppercase; letter-spacing: .1em; }
+details.story p { font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+
+/* ============ files / treemap ============ */
+.files-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.files-toolbar select { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface-1); color: var(--ink-1); border: 1px solid var(--hairline); border-radius: 7px; padding: 6px 10px; max-width: 320px; }
+.crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; }
+.crumbs button { color: var(--slot-1); padding: 2px 4px; border-radius: 4px; }
+.crumbs button:hover { background: var(--surface-2); }
+.crumbs .sep { color: var(--ink-3); }
+.crumbs .here { color: var(--ink-1); font-weight: 620; padding: 2px 4px; }
+.type-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-left: auto; font-size: 11px; color: var(--ink-2); }
+.type-legend .li { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+.type-legend .li:hover { color: var(--ink-1); }
+.files-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .files-layout { grid-template-columns: 1fr; } }
+#treemap { position: relative; height: clamp(480px, calc(100vh - 320px), 860px); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; }
+.tm-cell { position: absolute; border-radius: 3px; overflow: hidden; }
+.tm-file.hatched { background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.tm-file .lbl, .tm-dircell .lbl {
+  position: absolute; top: 2px; left: 3px; right: 3px;
+  font-family: var(--font-mono); font-size: 10px; line-height: 1.35;
+  color: var(--ink-1);
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  border-radius: 3px; padding: 0 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  width: fit-content; max-width: calc(100% - 6px);
+  pointer-events: none;
+}
+.tm-dircell { background: var(--surface-2); border: 1px solid var(--baseline); cursor: pointer; }
+.tm-dircell:hover { border-color: var(--ink-2); }
+.tm-group { position: absolute; border: 1px solid var(--baseline); border-radius: 4px; background: var(--surface-1); }
+.tm-group > .hd { position: absolute; top: 0; left: 0; right: 0; height: 17px; font-family: var(--font-mono); font-size: 10px; font-weight: 620; line-height: 17px; padding: 0 5px; color: var(--ink-2); background: var(--surface-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tm-group > .hd:hover { color: var(--ink-1); background: color-mix(in srgb, var(--surface-2) 60%, var(--surface-1)); }
+.tm-group > .body { position: absolute; top: 17px; left: 0; right: 0; bottom: 0; }
+#treemap.type-focus .tm-file:not(.type-hit) { opacity: .18; }
+.tm-hint { position: absolute; inset: auto 8px 6px auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-3); pointer-events: none; }
+.side-card { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; padding: 16px 16px 18px; }
+.side-card + .side-card { margin-top: 14px; }
+.side-card h4 { font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
+.side-card .bigpath { font-family: var(--font-mono); font-size: 12.5px; font-weight: 620; overflow-wrap: anywhere; margin-bottom: 8px; }
+.kv { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); padding: 3px 0; }
+.kv b { font-family: var(--font-mono); color: var(--ink-1); font-weight: 620; }
+.typebar { display: flex; height: 12px; gap: 2px; border-radius: 3px; overflow: hidden; margin: 8px 0; }
+.typebar div { border-radius: 2px; min-width: 2px; }
+.typerow { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-2); padding: 2px 0; }
+.typerow .sw { width: 10px; height: 10px; border-radius: 2px; }
+.typerow b { font-family: var(--font-mono); color: var(--ink-1); margin-left: auto; font-weight: 600; }
+.topfiles { list-style: none; }
+.topfiles li { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-top: 1px dashed var(--hairline); cursor: pointer; }
+.topfiles li:first-child { border-top: none; }
+.topfiles li:hover .fp { color: var(--slot-1); }
+.topfiles .fp { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); overflow-wrap: anywhere; }
+.topfiles .fl { font-family: var(--font-mono); font-size: 11px; color: var(--ink-1); font-weight: 620; margin-left: auto; white-space: nowrap; }
+
+/* ============ facets ============ */
+.facet-grid { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+.facet-grid.cols-2 { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+@media (max-width: 1000px) { .facet-grid.cols-2 { grid-template-columns: 1fr; } }
+.facet-card { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; padding: 16px 18px 18px; }
+.facet-card > h3 { font-family: var(--font-mono); font-size: 13px; font-weight: 650; margin-bottom: 2px; }
+.facet-card > .sub { font-size: 12px; color: var(--ink-2); margin-bottom: 12px; }
+.tiles-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; max-width: 900px; }
+@media (max-width: 800px) { .tiles-row { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; padding: 14px 16px; }
+.tile .v { font-family: var(--font-mono); font-size: 28px; font-weight: 640; letter-spacing: -0.02em; }
+.tile .l { font-size: 11.5px; color: var(--ink-2); }
+.tile .s { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
+.chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2); margin: 0 0 12px; }
+.chart-legend .li { display: inline-flex; align-items: center; gap: 5px; }
+.sortbar { display: flex; gap: 4px; margin-bottom: 10px; }
+.sortbar button { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--hairline); color: var(--ink-3); }
+.sortbar button.on { border-color: var(--ink-1); color: var(--ink-1); }
+.rbar-list { padding: 2px 0; }
+.rbar { display: grid; grid-template-columns: 180px minmax(0,1fr) minmax(90px,auto); align-items: center; gap: 12px; padding: 5px 0; border-top: 1px dashed var(--hairline); }
+.rbar:first-child { border-top: none; }
+.rbar:hover { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.rbar .rn { font-family: var(--font-mono); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rbar .track { display: flex; gap: 2px; height: 13px; }
+.rbar .track div { border-radius: 3px; min-width: 3px; }
+.rbar .vals { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.rbar .vals b { color: var(--ink-1); font-weight: 620; }
+.group-cols { columns: 3 300px; column-gap: 14px; }
+.db-group { break-inside: avoid; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; padding: 13px 15px 14px; margin-bottom: 14px; }
+.db-group.accent { border-left: 3px solid var(--slot-1); }
+.db-group h4 { font-family: var(--font-mono); font-size: 11px; font-weight: 650; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
+.db-group h4 .cnt { color: var(--ink-3); font-weight: 400; font-size: 10px; }
+.tchips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tchips span { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 5px; padding: 2px 7px; }
+.rt-tree details { margin-left: 14px; }
+.rt-tree > details { margin-left: 0; }
+.rt-tree summary { font-family: var(--font-mono); font-size: 12px; cursor: pointer; padding: 2px 0; color: var(--ink-1); list-style: none; display: flex; align-items: center; gap: 6px; }
+.rt-tree summary::before { content: "▸"; font-size: 9px; color: var(--ink-3); transition: transform .12s; }
+.rt-tree details[open] > summary::before { transform: rotate(90deg); }
+.rt-leaf { display: flex; align-items: center; gap: 7px; padding: 2px 0 2px 15px; margin-left: 14px; }
+.rt-tree > .rt-leaf { margin-left: 0; padding-left: 0; }
+.rt-badge { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: .08em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--bc, var(--ink-3)); color: var(--bc, var(--ink-3)); text-transform: uppercase; }
+.rt-leaf .p { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.job-list { list-style: none; }
+.job-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px dashed var(--hairline); }
+.job-list li:first-child { border-top: none; }
+.job-list .jn { font-family: var(--font-mono); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.job-list .jm { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+.job-list .jbar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.job-list .jbar div { height: 100%; background: var(--slot-5); border-radius: 2px; }
+.job-list li.muted .jn { color: var(--ink-3); font-weight: 450; }
+.job-list li.muted .jbar div { background: var(--c-other); }
+h5.subhead { font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 16px 0 6px; }
+
+#tip { position: fixed; z-index: 50; display: none; max-width: 380px; background: var(--ink-1); color: var(--page); font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 7px 10px; border-radius: 7px; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.25); overflow-wrap: anywhere; }
+#tip .t2 { opacity: .65; }
+footer.site { border-top: 1px solid var(--hairline); padding: 18px 0 30px; margin-top: 20px; }
+footer.site p { font-size: 11px; color: var(--ink-3); max-width: 900px; }
+
+main{padding-bottom:32px}.wrap{max-width:1280px}h1{overflow-wrap:anywhere}select,input{font:inherit;color:var(--ink-1);background:var(--surface-1);border:1px solid var(--hairline);border-radius:7px;padding:8px;max-width:100%}button,a{touch-action:manipulation}.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}.tools label{display:flex;align-items:center;gap:6px;max-width:100%;font-size:13px}.tools label:first-child{min-width:0}.tools label select{min-width:0}.sub,.quiet{color:var(--ink-2);font-size:13px}.section-title{margin:24px 0 4px;font-size:22px}#connections{padding:10px 12px;display:grid;grid-template-columns:minmax(74px,1fr) 24px minmax(0,2fr);align-items:center;overflow:hidden}.origin,.dest{font:600 12px var(--font-mono);background:var(--surface-2);border:1px solid var(--hairline);border-left:3px solid var(--slot-1);border-radius:6px;padding:8px;overflow-wrap:anywhere;text-align:left;width:100%;color:var(--ink-1)}.dest{border-left-color:var(--slot-2);cursor:pointer}.dest small{display:block;font-weight:400;color:var(--ink-2)}.edges{display:grid;gap:5px}.edges>div{position:relative}.edges>div:before{content:"";position:absolute;width:12px;left:-12px;top:50%;border-top:1px solid var(--baseline)}.edges>div:after{content:"";position:absolute;left:-12px;top:-3px;bottom:-3px;border-left:1px solid var(--baseline)}.edges>div:first-child:after{top:50%}.edges>div:last-child:after{bottom:50%}.bridge{border-top:1px solid var(--baseline);margin-right:12px}.crumbs{margin:12px 0}.crumbs button{min-height:32px}.tm-group>.hd{height:24px;line-height:24px;width:100%;text-align:left}.tm-group>.body{top:24px}.tm-cell{cursor:pointer}.inventory{display:grid;gap:2px;max-height:380px;overflow:auto}.inventory button{text-align:left;padding:7px 4px;border-bottom:1px solid var(--hairline);overflow-wrap:anywhere;font:12px var(--font-mono)}.files-layout{grid-template-columns:minmax(0,1fr) 280px}.side-card{margin-bottom:10px}#status{overflow-wrap:anywhere}#repoStats{font:12px var(--font-mono)}#treemap{height:clamp(340px,56vh,660px)}.tm-group>.hd,.tm-file{border-radius:3px}.tm-dircell{border-left:3px solid var(--slot-2)}.mode-link{color:var(--slot-1);text-decoration:underline}details summary{cursor:pointer}footer{font-size:12px}pre{white-space:pre-wrap}a{color:var(--slot-1)}.wrap{width:min(calc(100% - 32px),1250px);padding-left:0;padding-right:0}#next{padding:8px}#selected{font-size:14px;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--slot-1)}@media(max-width:800px){.files-layout{grid-template-columns:1fr}.meta-right{display:block}.masthead{gap:6px;flex-wrap:wrap}.tools{gap:7px}.tools label{font-size:12px}.wrap{width:calc(100% - 24px)}}
+</style></head><body><header class="site"><div class="wrap"><div class="masthead"><div><div class="kicker">lolokeksu09 / GitHub</div><h1 id="title"></h1></div><button id="theme" class="theme-btn">Тема ◐</button></div><div class="tools"><label>Репозиторий <select id="repo"></select></label><span id="repoStats" class="quiet"></span></div></div></header>
+<main class="wrap"><h2 class="section-title" id="graphTitle"></h2><div class="tools"><label>Граф <select id="mode"></select></label><label>Узел <select id="origin"></select></label></div><div class="graph-card" id="connections"></div><button id="next" class="mode-link" hidden></button>
+<h2 class="section-title" id="filesHeading">Дерево файлов</h2><p class="sub">Нажми на папку, чтобы раскрыть её. Цвет показывает тип файла.</p><div class="tools"><label>Площадь <select id="size"><option value="files">По числу файлов</option><option value="bytes">По размеру в байтах</option></select></label><label>Найти файл <input id="query" type="search" placeholder="Имя или путь" autocomplete="off"></label></div><div class="crumbs" id="crumbs"></div><div class="files-layout"><div id="treemap"></div><aside><div class="side-card"><h4>Выбрано</h4><div id="selected"></div></div><div class="side-card"><h4 id="listTitle">Содержимое папки</h4><div id="listing" class="inventory"></div></div></aside></div><p id="key" class="quiet" style="margin-top:8px"></p></main>
+<footer class="site"><div class="wrap"><p id="status"></p><details><summary>Об этой карте</summary><p>Данные взяты из дерева Git. Для связей сборки учтены явные локальные объявления в проверенных манифестах Gradle, Cargo и npm. Нажатие на связь открывает соответствующую папку. Для просмотра исходника ссылка ведёт на сохранённый коммит.</p><a href="https://github.com/fadhlirahim/codebase-map">fadhlirahim/codebase-map</a><pre>MIT License
+
+Copyright (c) 2026 Fadhli Rahim
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre></details></div></footer>
+<script type="application/json" id="dataset">[{"name":"dolg-book","branch":"main","sha":"a922678539b15ebf311f985e7c4944361a7fa6fc","rows":[[".github/actions/clean-avd/action.yml",3344],[".github/workflows/android-native-smoke.yml",16031],[".github/workflows/android.yml",2232],[".github/workflows/ledger-contract.yml",3399],[".github/workflows/raschet-licensed-staging.yml",5604],[".github/workflows/raschet-public-licensed-candidate.yml",7419],[".github/workflows/rust-android-preview.yml",5625],[".github/workflows/seed-android-avd.yml",1316],[".github/workflows/ui-automator-api-pilot.yml",2037],[".gitignore",85],["AGENTS.md",25164],["CHANGELOG.md",2855],["PROJECT.md",4278],["README.md",3409],["REPO_MAP.md",3377],["TESTING-LEVELS.md",17776],["VALIDATION.md",5942],["WORKFLOW-README.md",14171],["amvera.yaml",245],["android/.gitignore",54],["android/README.md",64719],["android/app/build.gradle.kts",9419],["android/app/src/androidTest/java/dev/ventry/raschet/AnalyticsExportInstrumentedTest.kt",3950],["android/app/src/androidTest/java/dev/ventry/raschet/CatalogPickerInstrumentedTest.java",2064],["android/app/src/androidTest/java/dev/ventry/raschet/ClientCommandInstrumentedTest.java",2915],["android/app/src/androidTest/java/dev/ventry/raschet/ClientDirectoryInstrumentedTest.java",2996],["android/app/src/androidTest/java/dev/ventry/raschet/CollectionsInsightsInstrumentedTest.java",4761],["android/app/src/androidTest/java/dev/ventry/raschet/CustomerStatementPdfInstrumentedTest.java",2197],["android/app/src/androidTest/java/dev/ventry/raschet/DebtReminderServiceInstrumentedTest.java",1708],["android/app/src/androidTest/java/dev/ventry/raschet/FinancialCommandInstrumentedTest.java",4615],["android/app/src/androidTest/java/dev/ventry/raschet/IndexedLedgerInstrumentedTest.java",3141],["android/app/src/androidTest/java/dev/ventry/raschet/KotlinLedgerJsonTransactionTest.java",3622],["android/app/src/androidTest/java/dev/ventry/raschet/KotlinLedgerWritesTest.java",3856],["android/app/src/androidTest/java/dev/ventry/raschet/LargeBookInstrumentedTest.java",9367],["android/app/src/androidTest/java/dev/ventry/raschet/LedgerDraftsInstrumentedTest.java",1854],["android/app/src/androidTest/java/dev/ventry/raschet/LedgerRepositoryInstrumentedTest.java",2912],["android/app/src/androidTest/java/dev/ventry/raschet/LedgerSchemaMigrationTest.java",12463],["android/app/src/androidTest/java/dev/ventry/raschet/LedgerStoreInstrumentedTest.java",31490],["android/app/src/androidTest/java/dev/ventry/raschet/OperationCommandInstrumentedTest.java",3540],["android/app/src/androidTest/java/dev/ventry/raschet/PeriodReportInstrumentedTest.java",2924],["android/app/src/androidTest/java/dev/ventry/raschet/ProductInstrumentedTest.java",4214],["android/app/src/androidTest/java/dev/ventry/raschet/PurchaseDraftsInstrumentedTest.java",2476],["android/app/src/androidTest/java/dev/ventry/raschet/PurchaseInstrumentedTest.java",3563],["android/app/src/androidTest/java/dev/ventry/raschet/PurchaseRepositoryInstrumentedTest.java",4305],["android/app/src/androidTest/java/dev/ventry/raschet/RecoveryVaultInstrumentedTest.java",4539],["android/app/src/androidTest/java/dev/ventry/raschet/StreamingImportInstrumentedTest.java",2594],["android/app/src/androidTest/kotlin/dev/ventry/raschet/BookCalendarComposeTest.kt",5703],["android/app/src/androidTest/kotlin/dev/ventry/raschet/BookCollectionsComposeTest.kt",10485],["android/app/src/androidTest/kotlin/dev/ventry/raschet/BookFileServiceInstrumentedTest.kt",7659],["android/app/src/androidTest/kotlin/dev/ventry/raschet/ClientDetailComposeTest.kt",5552],["android/app/src/androidTest/kotlin/dev/ventry/raschet/ClientsComposeTest.kt",3694],["android/app/src/androidTest/kotlin/dev/ventry/raschet/DailyCloseJournalInstrumentedTest.kt",1849],["android/app/src/androidTest/kotlin/dev/ventry/raschet/HistoryReportComposeTest.kt",5244],["android/app/src/androidTest/kotlin/dev/ventry/raschet/PromiseHistoryInstrumentedTest.kt",7166],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SettingsComposeTest.kt",4590],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookApplyCoordinatorInstrumentedTest.kt",6271],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookBackgroundCycleInstrumentedTest.kt",7928],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookConflictInstrumentedTest.kt",9196],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookGuardedApplyInstrumentedTest.kt",4464],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookLocalCaptureInstrumentedTest.kt",6073],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookSessionInstrumentedTest.kt",9926],["android/app/src/androidTest/kotlin/dev/ventry/raschet/SharedBookWriteAuthorityInstrumentedTest.kt",6451],["android/app/src/androidTest/kotlin/dev/ventry/raschet/presentation/BookFiltersRestoreTest.kt",1847],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookControlScreenInstrumentedTest.kt",2661],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookEnrollmentInstrumentedTest.kt",6851],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookKeyTransferInstrumentedTest.kt",1692],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookOutboxInstrumentedTest.kt",3362],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookPullInstrumentedTest.kt",5124],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookRotationInstrumentedTest.kt",13535],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookSecretVaultInstrumentedTest.kt",2574],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookSyncPumpInstrumentedTest.kt",5339],["android/app/src/androidTest/kotlin/dev/ventry/raschet/sync/SharedBookTeamHttpInstrumentedTest.kt",7695],["android/app/src/debug/AndroidManifest.xml",403],["android/app/src/debug/kotlin/dev/ventry/raschet/sync/SharedBookDebugJob.kt",2603],["android/app/src/licensedRelease/AndroidManifest.xml",582],["android/app/src/licensedRelease/res/xml/license_public_network.xml",231],["android/app/src/licensedStaging/AndroidManifest.xml",775],["android/app/src/licensedStaging/res/xml/license_staging_network.xml",216],["android/app/src/licensedStaging/res/xml/license_tls_network.xml",100],["android/app/src/licensedStagingAndroidTest/kotlin/dev/ventry/raschet/AutoBackupStagingTest.kt",7367],["android/app/src/licensedStagingAndroidTest/kotlin/dev/ventry/raschet/CloudStagingAcceptance.kt",7544],["android/app/src/licensedStagingAndroidTest/kotlin/dev/ventry/raschet/LicensedStagingTest.kt",7384],["android/app/src/licensedStagingAndroidTest/kotlin/dev/ventry/raschet/TransferStagingTest.kt",9500],["android/app/src/main/AndroidManifest.xml",1375],["android/app/src/main/java/dev/ventry/raschet/ActivityRequests.java",929],["android/app/src/main/java/dev/ventry/raschet/BackupSize.java",2177],["android/app/src/main/java/dev/ventry/raschet/BookDays.java",4017],["android/app/src/main/java/dev/ventry/raschet/BookPrivacy.java",1425],["android/app/src/main/java/dev/ventry/raschet/CatalogPicker.java",2428],["android/app/src/main/java/dev/ventry/raschet/ClientDirectory.java",7442],["android/app/src/main/java/dev/ventry/raschet/ClientStatement.java",1916],["android/app/src/main/java/dev/ventry/raschet/CollectionWorklist.java",4294],["android/app/src/main/java/dev/ventry/raschet/CollectionsInsights.java",4222],["android/app/src/main/java/dev/ventry/raschet/CustomerStatementPdf.java",6901],["android/app/src/main/java/dev/ventry/raschet/DebtReminderService.java",5654],["android/app/src/main/java/dev/ventry/raschet/FollowUpJournal.java",11964],["android/app/src/main/java/dev/ventry/raschet/ImportJsonGuard.java",1807],["android/app/src/main/java/dev/ventry/raschet/IntroActivity.java",20741],["android/app/src/main/java/dev/ventry/raschet/LatestRecoveryQueue.java",1209],["android/app/src/main/java/dev/ventry/raschet/LedgerDrafts.java",3181],["android/app/src/main/java/dev/ventry/raschet/LedgerTheme.java",489],["android/app/src/main/java/dev/ventry/raschet/MainActivity.java",138182],["android/app/src/main/java/dev/ventry/raschet/PaymentPromises.java",3178],["android/app/src/main/java/dev/ventry/raschet/PeriodReport.java",3783],["android/app/src/main/java/dev/ventry/raschet/Product.java",3283],["android/app/src/main/java/dev/ventry/raschet/Purchase.java",5639],["android/app/src/main/java/dev/ventry/raschet/PurchaseDrafts.java",3885],["android/app/src/main/java/dev/ventry/raschet/QuickDebtDrafts.java",2232],["android/app/src/main/java/dev/ventry/raschet/RecoveryFrames.java",5828],["android/app/src/main/java/dev/ventry/raschet/RecoveryScheduler.java",1428],["android/app/src/main/java/dev/ventry/raschet/RecoveryVault.java",7229],["android/app/src/main/java/dev/ventry/raschet/SplashActivity.java",3505],["android/app/src/main/java/dev/ventry/raschet/bridge/NativeCorrection.java",813],["android/app/src/main/java/dev/ventry/raschet/bridge/NativeLedger.java",632],["android/app/src/main/kotlin/dev/ventry/raschet/AnalyticsCompose.kt",33100],["android/app/src/main/kotlin/dev/ventry/raschet/AnalyticsPdf.kt",2979],["android/app/src/main/kotlin/dev/ventry/raschet/BookCalendar.kt",10475],["android/app/src/main/kotlin/dev/ventry/raschet/BookCompose.kt",29432],["android/app/src/main/kotlin/dev/ventry/raschet/BookFileService.kt",11362],["android/app/src/main/kotlin/dev/ventry/raschet/ClientAnalyticsCompose.kt",7767],["android/app/src/main/kotlin/dev/ventry/raschet/ClientDetailCompose.kt",23497],["android/app/src/main/kotlin/dev/ventry/raschet/ClientDirectorySql.kt",4964],["android/app/src/main/kotlin/dev/ventry/raschet/ClientIntelligence.kt",3399],["android/app/src/main/kotlin/dev/ventry/raschet/ClientSearch.kt",1326],["android/app/src/main/kotlin/dev/ventry/raschet/ClientWriteService.kt",3692],["android/app/src/main/kotlin/dev/ventry/raschet/ClientsCompose.kt",21011],["android/app/src/main/kotlin/dev/ventry/raschet/CollectionAgenda.kt",2122],["android/app/src/main/kotlin/dev/ventry/raschet/CollectionsCompose.kt",20773],["android/app/src/main/kotlin/dev/ventry/raschet/DailyClose.kt",5126],["android/app/src/main/kotlin/dev/ventry/raschet/DailyClosePanel.kt",10524],["android/app/src/main/kotlin/dev/ventry/raschet/DatedPayments.kt",454],["android/app/src/main/kotlin/dev/ventry/raschet/DebtLimits.kt",754],["android/app/src/main/kotlin/dev/ventry/raschet/HistoryCompose.kt",13013],["android/app/src/main/kotlin/dev/ventry/raschet/HistoryRows.kt",1808],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerCatalogSql.kt",2483],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerComposeWidgets.kt",5970],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerCorrections.kt",5101],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerInput.kt",1267],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerJson.kt",15350],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerSchema.kt",1781],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerSql.kt",3396],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerStore.kt",11269],["android/app/src/main/kotlin/dev/ventry/raschet/LedgerWrites.kt",11959],["android/app/src/main/kotlin/dev/ventry/raschet/PendingFileRequests.kt",4429],["android/app/src/main/kotlin/dev/ventry/raschet/PeriodClose.kt",1860],["android/app/src/main/kotlin/dev/ventry/raschet/PeriodClosePanel.kt",8127],["android/app/src/main/kotlin/dev/ventry/raschet/PromiseHistory.kt",4067],["android/app/src/main/kotlin/dev/ventry/raschet/PromiseHistoryCompose.kt",6630],["android/app/src/main/kotlin/dev/ventry/raschet/RecentDebts.kt",527],["android/app/src/main/kotlin/dev/ventry/raschet/ReportCompose.kt",11628],["android/app/src/main/kotlin/dev/ventry/raschet/SettingsCompose.kt",14508],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookApplyCoordinator.kt",7814],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookBackgroundCycle.kt",6663],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookConflictMerge.kt",7014],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookConflictResolver.kt",5304],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookGuardedApply.kt",8178],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookLocalCapture.kt",2311],["android/app/src/main/kotlin/dev/ventry/raschet/SharedBookSession.kt",9155],["android/app/src/main/kotlin/dev/ventry/raschet/bridge/CorrectionEngine.kt",1002],["android/app/src/main/kotlin/dev/ventry/raschet/bridge/NativeAnalytics.kt",3917],["android/app/src/main/kotlin/dev/ventry/raschet/bridge/NativeLedgerEngine.kt",8425],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/AutoBackup.kt",8983],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/AutoBackupPolicy.kt",539],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/AutoBackupVault.kt",3137],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/CloudBackupClient.kt",7082],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/CloudBackupJob.kt",1058],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/CloudBackupPanel.kt",10327],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/CloudBookService.kt",2325],["android/app/src/main/kotlin/dev/ventry/raschet/cloud/CloudCipher.kt",2900],["android/app/src/main/kotlin/dev/ventry/raschet/data/CatalogRecord.kt",288],["android/app/src/main/kotlin/dev/ventry/raschet/data/ClientCommand.kt",3353],["android/app/src/main/kotlin/dev/ventry/raschet/data/LedgerRepository.kt",3383],["android/app/src/main/kotlin/dev/ventry/raschet/domain/AnalyticsExport.kt",8709],["android/app/src/main/kotlin/dev/ventry/raschet/domain/AnalyticsPeriods.kt",3164],["android/app/src/main/kotlin/dev/ventry/raschet/domain/AnalyticsProjection.kt",10369],["android/app/src/main/kotlin/dev/ventry/raschet/domain/AnalyticsSeries.kt",2765],["android/app/src/main/kotlin/dev/ventry/raschet/domain/CollectionProjection.kt",2136],["android/app/src/main/kotlin/dev/ventry/raschet/domain/CorrectionParity.kt",1557],["android/app/src/main/kotlin/dev/ventry/raschet/domain/CsvText.kt",497],["android/app/src/main/kotlin/dev/ventry/raschet/domain/DatedLedger.kt",2246],["android/app/src/main/kotlin/dev/ventry/raschet/domain/DebtApproval.kt",478],["android/app/src/main/kotlin/dev/ventry/raschet/domain/ImportLedgerValidation.kt",1850],["android/app/src/main/kotlin/dev/ventry/raschet/domain/LedgerArithmetic.kt",1174],["android/app/src/main/kotlin/dev/ventry/raschet/domain/LedgerProjection.kt",1952],["android/app/src/main/kotlin/dev/ventry/raschet/domain/ReportProjection.kt",3474],["android/app/src/main/kotlin/dev/ventry/raschet/license/EntitlementVerifier.kt",3641],["android/app/src/main/kotlin/dev/ventry/raschet/license/LicenseActivity.kt",8794],["android/app/src/main/kotlin/dev/ventry/raschet/license/LicenseManager.kt",13701],["android/app/src/main/kotlin/dev/ventry/raschet/license/LicenseVault.kt",4416],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/AnalyticsViewModel.kt",6328],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/BookFilterLabels.kt",314],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/BookFiltersViewModel.kt",14235],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/BookNavigationViewModel.kt",5589],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/BookViewModel.kt",3768],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/LatestRead.kt",2081],["android/app/src/main/kotlin/dev/ventry/raschet/presentation/SingleWrite.kt",1736],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookCipher.kt",3030],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookContentHash.kt",492],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookControlScreen.kt",6439],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookControlViewModel.kt",3189],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookEnrollment.kt",7281],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookEnrollmentHttp.kt",6326],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookEnrollmentJournal.kt",6279],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookEpochHandoff.kt",7085],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookFixedOrigin.kt",1062],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookHttp.kt",12825],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookJobPlan.kt",1147],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookJobService.kt",2437],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookKeyTransfer.kt",7484],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookLicenseGate.kt",1554],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookOutbox.kt",17385],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookPull.kt",3757],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookRotation.kt",8785],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookRotationFrame.kt",2993],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookRotationJournal.kt",5059],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookSecretVault.kt",5243],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookSyncPump.kt",2370],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookTeamHttp.kt",8687],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookTeamRepository.kt",3109],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookTeamScreen.kt",6364],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookTeamViewModel.kt",3674],["android/app/src/main/kotlin/dev/ventry/raschet/sync/SharedBookWriteAuthority.kt",2692],["android/app/src/main/res/drawable/ic_book.xml",3105],["android/app/src/main/res/drawable/ic_book_background.xml",178],["android/app/src/main/res/drawable/ic_book_foreground.xml",2715],["android/app/src/main/res/drawable/ic_book_monochrome.xml",1008],["android/app/src/main/res/drawable/ic_intro_backup.xml",710],["android/app/src/main/res/drawable/ic_nav_history.xml",483],["android/app/src/main/res/drawable/ic_nav_home.xml",494],["android/app/src/main/res/drawable/ic_nav_people.xml",531],["android/app/src/main/res/drawable/ic_nav_settings.xml",617],["android/app/src/main/res/drawable/ic_ventry.xml",846],["android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",263],["android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml",329],["android/app/src/main/res/mipmap-anydpi/ic_launcher.xml",3105],["android/app/src/main/res/values/strings.xml",441],["android/app/src/main/res/xml/data_extraction_rules.xml",331],["android/app/src/nativePreviewAndroidTest/java/dev/ventry/raschet/NativeCorrectionTransactionTest.java",1788],["android/app/src/nativePreviewAndroidTest/java/dev/ventry/raschet/bridge/NativeCorrectionInstrumentedTest.java",2496],["android/app/src/nativePreviewAndroidTest/kotlin/dev/ventry/raschet/bridge/NativeAnalyticsInstrumentedTest.kt",3546],["android/app/src/nativePreviewAndroidTest/kotlin/dev/ventry/raschet/bridge/NativeLedgerInstrumentedTest.kt",2515],["android/app/src/test/java/dev/ventry/raschet/ActivityRequestsTest.java",1143],["android/app/src/test/java/dev/ventry/raschet/BackupSizeTest.java",2253],["android/app/src/test/java/dev/ventry/raschet/HistoricalInteropTest.java",1860],["android/app/src/test/java/dev/ventry/raschet/ImportJsonGuardTest.java",1414],["android/app/src/test/java/dev/ventry/raschet/KotlinLedgerFacadeInteropTest.java",2900],["android/app/src/test/java/dev/ventry/raschet/KotlinLedgerHelpersInteropTest.java",4214],["android/app/src/test/java/dev/ventry/raschet/LatestRecoveryQueueTest.java",1670],["android/app/src/test/java/dev/ventry/raschet/LedgerArithmeticTest.java",2274],["android/app/src/test/java/dev/ventry/raschet/LedgerProjectionInteropTest.java",1503],["android/app/src/test/java/dev/ventry/raschet/PendingFileRequestsTest.java",2405],["android/app/src/test/java/dev/ventry/raschet/PeriodReportInteropTest.java",2638],["android/app/src/test/java/dev/ventry/raschet/RecoveryFramesTest.java",2965],["android/app/src/test/kotlin/dev/ventry/raschet/ClientIntelligenceTest.kt",2840],["android/app/src/test/kotlin/dev/ventry/raschet/DailyCloseTest.kt",2391],["android/app/src/test/kotlin/dev/ventry/raschet/PeriodCloseTest.kt",2592],["android/app/src/test/kotlin/dev/ventry/raschet/cloud/AutoBackupPolicyTest.kt",871],["android/app/src/test/kotlin/dev/ventry/raschet/cloud/CloudCipherTest.kt",1766],["android/app/src/test/kotlin/dev/ventry/raschet/cloud/CloudSnapshotBufferTest.kt",1382],["android/app/src/test/kotlin/dev/ventry/raschet/domain/AnalyticsExportTest.kt",2100],["android/app/src/test/kotlin/dev/ventry/raschet/domain/AnalyticsPeriodsTest.kt",3091],["android/app/src/test/kotlin/dev/ventry/raschet/domain/AnalyticsProjectionTest.kt",6773],["android/app/src/test/kotlin/dev/ventry/raschet/domain/CollectionParityTest.kt",1500],["android/app/src/test/kotlin/dev/ventry/raschet/domain/CorrectionParityTest.kt",1717],["android/app/src/test/kotlin/dev/ventry/raschet/domain/CsvTextTest.kt",587],["android/app/src/test/kotlin/dev/ventry/raschet/domain/DebtApprovalContract.kt",759],["android/app/src/test/kotlin/dev/ventry/raschet/domain/DebtApprovalTest.kt",219],["android/app/src/test/kotlin/dev/ventry/raschet/domain/HistoricalContract.kt",3238],["android/app/src/test/kotlin/dev/ventry/raschet/domain/HistoricalLedgerTest.kt",1400],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ImportContract.kt",2806],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ImportLedgerValidationTest.kt",230],["android/app/src/test/kotlin/dev/ventry/raschet/domain/LedgerProjectionTest.kt",452],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ProjectionContract.kt",4862],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ReportContract.kt",3170],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ReportParityTest.kt",2058],["android/app/src/test/kotlin/dev/ventry/raschet/domain/ReportProjectionTest.kt",207],["android/app/src/test/kotlin/dev/ventry/raschet/license/LicensePolicyTest.kt",1478],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/BookFiltersViewModelTest.kt",3663],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/BookNavigationViewModelTest.kt",2281],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/LatestReadContract.kt",2573],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/LatestReadTest.kt",196],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/SingleWriteContract.kt",1886],["android/app/src/test/kotlin/dev/ventry/raschet/presentation/SingleWriteTest.kt",206],["android/app/src/test/kotlin/dev/ventry/raschet/sync/SharedBookCipherTest.kt",2978],["android/app/src/test/kotlin/dev/ventry/raschet/sync/SharedBookKeyTransferTest.kt",2332],["android/gradle.properties",76],["android/release-profile.properties",204],["android/release-request.json",1041],["android/settings.gradle.kts",325],["deploy/pilot/Dockerfile",232],["deploy/pilot/Dockerfile.dockerignore",105],["deploy/pilot/README.md",3589],["deploy/pilot/backup-ledger.py",3360],["deploy/pilot/bootstrap.py",2936],["deploy/pilot/compose.yaml",2053],["deploy/pilot/run.sh",5723],["deploy/pilot/verify.mjs",6926],["dist/app.js",20378],["dist/index.html",16011],["dist/ledger.js",5049],["dist/project-source.zip",180086],["dist/style.css",17654],["docs/CI-EFFICIENCY.md",22863],["docs/COLLECTION-AGENDA.md",2554],["docs/CONTINUATION.md",28394],["docs/KOTLIN-MVVM-RUST-MIGRATION.md",3717],["docs/PRODUCT-VALUE.md",4298],["docs/PROMISE-HISTORY.md",5441],["docs/RASCHET-ACCEPTANCE.md",10447],["docs/RASCHET-CLOUD-BACKUPS.md",8944],["docs/RASCHET-LICENSE-STAGING.md",9915],["docs/RASCHET-PUBLIC-LICENSE-CANDIDATE.md",1803],["docs/RASCHET-RUST-RELEASE-REFACTOR.md",4666],["docs/RUST-JNI-V2.md",3122],["docs/SHARED-BOOK-CRYPTO.md",3968],["docs/SHARED-BOOK-OUTBOX.md",23316],["docs/WEB-PROTOTYPE-HISTORY.md",5765],["docs/analytics-module-plan.md",3513],["docs/preview-v02.jpg",61599],["docs/preview.jpg",86014],["examples/01-light-documentation.md",1759],["examples/02-bug-traceability.md",3700],["examples/03-release-boundary.md",3265],["examples/README.md",901],["package.json",198],["rust-core/.gitignore",9],["rust-core/Cargo.lock",158],["rust-core/Cargo.toml",178],["rust-core/jni/.gitignore",9],["rust-core/jni/Cargo.lock",248],["rust-core/jni/Cargo.toml",264],["rust-core/jni/src/batch.rs",9130],["rust-core/jni/src/lib.rs",1849],["rust-core/src/analytics.rs",8098],["rust-core/src/collections.rs",4625],["rust-core/src/historical.rs",4391],["rust-core/src/lib.rs",2290],["rust-core/src/projection.rs",4469],["rust-core/src/report.rs",8488],["scripts/android-native-smoke.sh",33324],["scripts/android-test-with-retry.sh",1079],["scripts/build-amvera.mjs",1838],["scripts/build-rust-android.sh",2498],["scripts/ci-clean-avd.sh",1003],["scripts/ci-ui-input.sh",1346],["scripts/ci-ui-probe-client.py",3555],["scripts/ci-ui-probe.sh",2063],["scripts/ci-ui-wait.sh",937],["scripts/resolve-release-request.py",1903],["scripts/test-ci-ui-input.sh",1491],["scripts/test-ci-ui-probe-client.py",4266],["scripts/test-ci-ui-wait.sh",1344],["scripts/test-licensed-staging.sh",6442],["scripts/test-release-request.py",2038],["scripts/test-verify-rust-preview-apk.py",2053],["scripts/verify-ci-instrumentation.py",2649],["scripts/verify-rust-preview-apk.py",1148],["server/README.md",14621],["server/admin/app.js",6348],["server/admin/index.html",2364],["server/admin/style.css",3660],["server/auth.js",2739],["server/book/app.js",7408],["server/book/index.html",2986],["server/browser-auth.js",5059],["server/config.js",1812],["server/http.js",6883],["server/sites/README.md",3627],["server/sites/book-api.js",4853],["server/sites/schema.sql",231],["server/start.js",1611],["server/store.js",6000],["server/subscriptions.js",3559],["templates/AUDIT.md",3232],["templates/CONTINUATION.md",2215],["templates/PLAN.md",5100],["templates/RELEASE.md",4144],["templates/VERIFICATION.md",4770],["tests/amvera-build.test.js",3256],["tests/amvera.test.js",3570],["tests/android-bundle.test.js",33084],["tests/android-collections.test.js",4847],["tests/android-daily-ops.test.js",6196],["tests/android-onboarding.test.js",7302],["tests/browser-auth.test.js",5981],["tests/config.test.js",885],["tests/contracts/CorrectionContract.kt",1079],["tests/contracts/NativeAnalyticsSmoke.java",1994],["tests/contracts/NativeCorrectionSmoke.java",1407],["tests/contracts/NativeLedgerSmoke.java",2278],["tests/contracts/collections-epoch.tsv",530],["tests/contracts/correction.tsv",550],["tests/contracts/dated-epoch.tsv",1282],["tests/contracts/dated.tsv",1885],["tests/contracts/jni-table.c",320],["tests/contracts/projection.tsv",1144],["tests/contracts/report-epoch.tsv",1057],["tests/http.test.js",4166],["tests/ledger.test.js",3409],["tests/sites-api.test.js",4643],["tests/store.test.js",1765],["tests/subscriptions.test.js",6257],["tools/check_standard.py",8150],["tools/ci-ui-probe/.gitignore",33],["tools/ci-ui-probe/build.gradle.kts",746],["tools/ci-ui-probe/gradle.properties",76],["tools/ci-ui-probe/settings.gradle.kts",268],["tools/ci-ui-probe/src/androidTest/java/dev/ventry/raschet/ci/uiprobe/HierarchyProbeTest.java",4748],["tools/ci-ui-probe/src/main/AndroidManifest.xml",166]],"edges":[["android","android/app","включает","android/settings.gradle.kts"],["rust-core/jni","rust-core","зависит от","rust-core/jni/Cargo.toml"]]}]</script>
+<script>
+'use strict';
+const repos=JSON.parse(document.getElementById('dataset').textContent);
+const $=id=>document.getElementById(id);
+const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const opt=(s,v,l)=>s.add(new Option(l,v));
+const format=n=>n.toLocaleString('ru-RU');
+const bytes=n=>n>=1048576?(n/1048576).toFixed(1)+' МиБ':n>=1024?Math.round(n/1024)+' КиБ':n+' Б';
+const colorTypes=[['Код','kt kts java rs py go ts js mjs cjs cpp cc c h hpp swift sh rb ex exs proto',1],['Интерфейс','tsx jsx html vue svelte xml css scss',2],['Настройки','json yml yaml toml gradle properties ini lock',3],['Документы','md rst txt mdx',4],['Медиа','png jpg jpeg webp svg gif mp4 ico',5],['Другое','',8]];
+const color=n=>{const dot=n.n.lastIndexOf('.');const ext=dot<0?'':n.n.slice(dot+1).toLowerCase();return colorTypes.find(x=>ext&&x[1].split(' ').includes(ext))||colorTypes.at(-1)};
+for(const c of colorTypes){const s=make('span',c[0]+'  ');s.style.borderLeft='5px solid var(--slot-'+c[2]+')';s.style.padding='0 8px 0 4px';$('key').append(s)}
+let repo,paths,root,folder,chosen,links,graphItems=[],graphLimit=6;
+const link=(p,dir=false)=>'https://github.com/lolokeksu09/'+encodeURIComponent(repo.name)+'/'+(dir?'tree':'blob')+'/'+repo.sha+'/'+p.split('/').map(encodeURIComponent).join('/');
+function dir(n,p){return {n,p,c:new Map(),bytes:0,f:0}}
+function loadRepo(){
+ repo=repos[+$('repo').value];paths=new Map();root=dir(repo.name,'');paths.set('',root);
+ for(const [path,size] of repo.rows){
+  const parts=path.split('/');let d=root;for(let i=0;i<parts.length;i++){
+   d.bytes+=size;d.f++;const n=parts[i],p=d.p?d.p+'/'+n:n;
+   if(i===parts.length-1){const f={n,p,bytes:size,f:1};d.c.set(n,f);paths.set(p,f)}
+   else{if(!d.c.has(n)){const child=dir(n,p);d.c.set(n,child);paths.set(p,child)}d=d.c.get(n)}
+  }
+ }
+ links=new Map();for(const [a,b,t,f] of repo.edges){if(!links.has(a))links.set(a,[]);links.get(a).push([b,t,f])}
+ $('mode').replaceChildren();if(links.size)opt($('mode'),'modules','Сборка');opt($('mode'),'dirs','Папки');$('title').textContent=repo.name;
+ $('repoStats').textContent=format(root.f)+' файлов · '+bytes(root.bytes)+' · '+repo.branch+' @ '+repo.sha.slice(0,7);
+ $('status').textContent='Снимок '+repo.name+' · '+repo.sha;
+ $('query').value='';folder=root;chosen=root;setOrigins();drawGraph();render();
+}
+function setOrigins(){const s=$('origin');s.replaceChildren();let keys=$('mode').value==='modules'?[...links.keys()]:[...paths].filter(([p,n])=>n.c&&[...n.c.values()].some(e=>e.c)).map(([p])=>p);
+ if(!keys.length)keys=[''];keys.sort();for(const p of keys)opt(s,p,p||repo.name+'/');graphLimit=6}
+function drawGraph(){
+ const p=$('origin').value||'',isBuild=$('mode').value==='modules',branch=paths.get(p);
+ $('graphTitle').textContent=isBuild?'Граф модулей сборки':'Граф папок';
+ graphItems=isBuild?(links.get(p)||[]):[...branch.c.values()].filter(e=>e.c).map(e=>[e.p,'папка','']);
+ const host=$('connections');host.replaceChildren();
+ const a=make('button',p||repo.name,'origin');a.onclick=()=>openPath(p,true);host.append(a,make('span',null,'bridge'));
+ const targets=make('div',null,'edges');for(const [dest,rel,proof] of graphItems.slice(0,graphLimit)){
+  const row=make('div'),b=make('button',dest,'dest');b.append(make('small',proof?rel+' · '+proof:format(paths.get(dest).f)+' файлов'));b.onclick=()=>openPath(dest,true);row.append(b);targets.append(row)}
+ if(!graphItems.length)targets.append(make('small','Файлы находятся в корне.'));host.append(targets);
+ const more=$('next');more.hidden=graphLimit>=graphItems.length;more.textContent='Ещё '+(graphItems.length-graphLimit);more.onclick=()=>{graphLimit+=12;drawGraph()}
+}
+function openPath(p,scroll){const n=paths.get(p);if(!n)return;chosen=n;folder=n.c?n:paths.get(p.split('/').slice(0,-1).join('/'));$('query').value='';render();if(scroll)$('filesHeading').scrollIntoView()}
+function showSelected(){const n=chosen,s=$('selected');s.replaceChildren(make('b',n.p||repo.name),make('p',(n.c?format(n.f)+' файлов · ':'')+bytes(n.bytes),'quiet'));const a=make('a',n.c?'Папка на GitHub ↗':'Открыть файл на GitHub ↗');a.href=link(n.p,!!n.c);a.target='_blank';a.rel='noopener noreferrer';s.append(a)}
+function list(){const q=$('query').value.trim().toLowerCase(),host=$('listing');host.replaceChildren();const entries=q?[...paths.values()].filter(n=>n.p.toLowerCase().includes(q)):[...folder.c.values()];entries.sort((a,b)=>Number(!!b.c)-Number(!!a.c)||a.n.localeCompare(b.n));
+ $('listTitle').textContent=q?'Совпадения · '+format(entries.length):'Содержимое папки · '+format(entries.length);
+ for(const n of entries.slice(0,q?100:entries.length)){const b=make('button',(q?n.p:n.n)+(n.c?'/':''));b.onclick=()=>openPath(n.p,false);host.append(b)}
+ if(!entries.length)host.textContent='Совпадений нет.';if(q&&entries.length>100)host.append(make('small','Показаны первые 100 совпадений.'))}
+function render(){
+ const c=$('crumbs');c.replaceChildren();const parts=folder.p?folder.p.split('/'):[];['',...parts].forEach((part,i)=>{if(i)c.append(make('span',' / '));const b=make('button',part||repo.name);b.onclick=()=>openPath(parts.slice(0,i).join('/'),false);c.append(b)});showSelected();list();tiles()
+}
+function squarify(children, x, y, w, h, out) {
+  const items = children.filter((c) => c.v > 0);
+  const total = items.reduce((s, c) => s + c.v, 0);
+  if (!total || w <= 2 || h <= 2) return out;
+  const scale = (w * h) / total;
+  const areas = items.map((c) => ({ node: c, area: c.v * scale }));
+  let cx = x, cy = y, cw = w, ch = h, row = [];
+  const worst = (r, side) => {
+    const s = r.reduce((a, b) => a + b.area, 0);
+    let mx = 0, mn = Infinity;
+    for (const it of r) { if (it.area > mx) mx = it.area; if (it.area < mn) mn = it.area; }
+    return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+  };
+  const layoutRow = (r) => {
+    const s = r.reduce((a, b) => a + b.area, 0);
+    if (cw >= ch) {
+      const rw = s / ch; let yy = cy;
+      for (const it of r) { const hh = it.area / rw; out.push({ node: it.node, x: cx, y: yy, w: rw, h: hh }); yy += hh; }
+      cx += rw; cw -= rw;
+    } else {
+      const rh = s / cw; let xx = cx;
+      for (const it of r) { const ww = it.area / rh; out.push({ node: it.node, x: xx, y: cy, w: ww, h: rh }); xx += ww; }
+      cy += rh; ch -= rh;
+    }
+  };
+  let i = 0;
+  while (i < areas.length) {
+    const side = Math.min(cw, ch);
+    if (row.length === 0 || worst([...row, areas[i]], side) <= worst(row, side)) { row.push(areas[i]); i++; }
+    else { layoutRow(row); row = []; }
+  }
+  if (row.length) layoutRow(row);
+  return out;
+}
+
+
+function tiles(){const host=$('treemap');host.replaceChildren();const measure=$('size').value==='bytes'?'bytes':'f';
+ function level(n,parent,w,h,depth){const children=[...n.c.values()].map(child=>({child,v:child[measure]})).sort((a,b)=>b.v-a.v);const pad=depth?1:4;
+  for(const r of squarify(children,pad,pad,w-2*pad,h-2*pad,[])){const child=r.node.child,group=child.c&&r.w>100&&r.h>70&&depth<3;
+   const cell=make(group?'div':'button',null,group?'tm-group':'tm-cell '+(child.c?'tm-dircell':'tm-file'));cell.style.cssText='left:'+(r.x+1)+'px;top:'+(r.y+1)+'px;width:'+Math.max(1,r.w-2)+'px;height:'+Math.max(1,r.h-2)+'px';parent.append(cell);
+   if(group){const b=make('button',child.n+'/','hd');b.title=child.p;b.onclick=()=>openPath(child.p,false);const body=make('div',null,'body');cell.append(b,body);level(child,body,r.w-2,r.h-26,depth+1)}
+   else{cell.title=child.p+' · '+bytes(child.bytes);cell.setAttribute('aria-label',child.p);if(!child.c)cell.style.backgroundColor='var(--slot-'+color(child)[2]+')';if(r.w>40&&r.h>14)cell.append(make('span',child.n+(child.c?'/':''),'lbl'));cell.onclick=()=>{if(child.c)openPath(child.p,false);else{chosen=child;showSelected();$('selected').scrollIntoView({block:'nearest'})}}}
+  }}
+ level(folder,host,host.clientWidth,host.clientHeight,0)
+}
+repos.forEach((r,i)=>opt($('repo'),i,r.name));$('repo').onchange=loadRepo;$('mode').onchange=()=>{setOrigins();drawGraph()};$('origin').onchange=()=>{graphLimit=6;drawGraph()};$('query').oninput=list;$('size').onchange=tiles;
+$('theme').onclick=()=>{const el=document.documentElement;const dark=el.dataset.theme?el.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;el.dataset.theme=dark?'light':'dark'};
+loadRepo();new ResizeObserver(tiles).observe($('treemap'));
+</script></body></html>
