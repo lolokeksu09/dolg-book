@@ -1,14 +1,14 @@
 # Точка продолжения
 
-## Состояние на 3 декабря 2026 года
+## Состояние на 10 декабря 2026 года
 
 | Что проверять | Результат |
 |---|---|
 | Исходники Android | [PR #83](https://github.com/lolokeksu09/dolg-book/pull/83) вошёл в `main` на `06ec7e2`. [Профиль этой ревизии](https://github.com/lolokeksu09/dolg-book/blob/06ec7e25559b3ef22b50555c32cfa3efb2900080/android/release-profile.properties) задаёт `0.31.0-beta.36`, versionCode 71. |
-| Проверки этой ревизии | [Контракт Kotlin/Rust](https://github.com/lolokeksu09/dolg-book/actions/runs/47056774414) прошёл. [Сборка подписанного APK](https://github.com/lolokeksu09/dolg-book/actions/runs/47056775553) остановилась до компиляции: Maven Central вернул HTTP 429 при загрузке зависимостей Gradle. |
-| Подписанный кандидат для приёмки | `0.31.0-beta.28`, versionCode 63, ревизия `afb7240`. [Успешная сборка](https://github.com/lolokeksu09/dolg-book/actions/runs/46916117404) · [Артефакт Raschet-licensed-candidate](https://github.com/lolokeksu09/dolg-book/actions/runs/46916117404/artifacts/15624263486). Срок хранения по данным GitHub — до 9 декабря, 18:37 МСК. Этот APK собран до интеграции #83. |
+| Проверки этой ревизии | [Контракт Kotlin/Rust](https://github.com/lolokeksu09/dolg-book/actions/runs/47056774414) прошёл. [Изолированная приёмка на эмуляторе](https://github.com/lolokeksu09/dolg-book/actions/runs/47054536721) прошла на дереве, идентичном `06ec7e2`. [Подписанная сборка](https://github.com/lolokeksu09/dolg-book/actions/runs/47056775553/attempts/2) прошла после перезапуска из-за HTTP 429 Maven Central. |
+| Подписанный кандидат для приёмки | `0.31.0-beta.36`, versionCode 71, `dev.ventry.raschet`, ревизия `06ec7e2`. [Архив с APK](https://github.com/lolokeksu09/dolg-book/actions/runs/47056775553/artifacts/16399399971) доступен до 17 декабря, 14:31 МСК. SHA-256 APK `2ce39e2f07c434f81ef743bd87fd82750fba4fceeca07daf52eede280661fe37`. Локально сверены ZIP и APK, подпись, версия, компоненты лицензии и облачных копий, четыре Rust JNI ABI. |
 
-Для приёмки beta.36 нужен успешный запуск подписанной сборки на `06ec7e2` и [проверка APK](RASCHET-ACCEPTANCE.md). Сценарии сотрудников и выдача через Delivery требуют отдельной приёмки.
+Следующий этап для beta.36 — [приёмка на физическом Android](RASCHET-ACCEPTANCE.md). Сквозная выдача кандидата через Delivery и сценарии общей книги на двух устройствах требуют отдельных проверок.
 
 ## История работ с 28 ноября 2026 года
 - Автокопирование добавлено в PR #31 (7/7 CI); [main contract](https://github.com/lolokeksu09/dolg-book/actions/runs/46123275955) success. Автокопирование использует слот 3, ручные копии — слоты 1 и 2. Физический JobScheduler/Keystore ещё не принят.
