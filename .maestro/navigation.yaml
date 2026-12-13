@@ -1,0 +1,14 @@
+appId: dev.ventry.raschet.nativev031
+name: dolg-book offline navigation
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "Знакомьтесь, Ventry"
+    timeout: 35000
+- tapOn: "Как это работает"
+- assertVisible: "Записывайте долги быстро"
+- tapOn: "Далее"
+- assertVisible: "Принимайте оплаты без путаницы"
